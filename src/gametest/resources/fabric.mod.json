@@ -43,6 +43,7 @@
       "com.autyism.printer.gametest.ObserverFirstGameTest",
       "com.autyism.printer.gametest.PrefetchGameTest",
       "com.autyism.printer.gametest.SupportExtensionGameTest",
+      "com.autyism.printer.gametest.OrientedSupportGameTest",
       "com.autyism.printer.gametest.CastleGameTest"
     ]
   },
