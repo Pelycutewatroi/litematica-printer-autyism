@@ -1,6 +1,7 @@
 package com.autyism.printer.gametest;
 
 import com.autyism.printer.config.Configs;
+import com.autyism.printer.handler.ModuleManager;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -32,7 +33,7 @@ public final class CastleGameTest implements FabricClientGameTest {
     private static final int SX = 47, SY = 50, SZ = 34;
     private static final BlockPos ORIGIN = new BlockPos(900, 64, 700);
     private static final BlockPos MAX = ORIGIN.offset(SX - 1, SY - 1, SZ - 1);
-    private static final int TICKS = 12000;
+    private static final int TICKS = 6000;
     private static final int CHECK_EVERY = 20;
 
     private static BlockState[] want;   // 体积索引 x + z*SX + y*SX*SZ -> 期望状态（空气也写明）
@@ -113,6 +114,38 @@ public final class CastleGameTest implements FabricClientGameTest {
         });
     }
 
+    /** 对前 8 个不一致的方块，列出 6 个相邻面：世界里是什么、投影里是什么 */
+    private static void diagnose(ClientGameTestContext context, TestSingleplayerContext sp, String tag) {
+        int[][] dirs = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+        String[] dn = {"+x","-x","+y","-y","+z","-z"};
+        List<String> out = sp.getServer().computeOnServer(server -> {
+            List<String> r = new ArrayList<>();
+            int found = 0;
+            outer:
+            for (int y = 0; y < SY; y++) for (int z = 0; z < SZ; z++) for (int x = 0; x < SX; x++) {
+                BlockPos p = ORIGIN.offset(x, y, z);
+                BlockState w = want[index(x, y, z)];
+                if (server.overworld().getBlockState(p) == w) continue;
+                StringBuilder sb = new StringBuilder();
+                sb.append(p.toShortString()).append(" want=").append(BuiltInRegistries.BLOCK.getKey(w.getBlock()).getPath());
+                for (int d = 0; d < 6; d++) {
+                    BlockPos q = p.offset(dirs[d][0], dirs[d][1], dirs[d][2]);
+                    BlockState ws = server.overworld().getBlockState(q);
+                    int qx = q.getX() - ORIGIN.getX(), qy = q.getY() - ORIGIN.getY(), qz = q.getZ() - ORIGIN.getZ();
+                    boolean schemSolid = qx >= 0 && qy >= 0 && qz >= 0 && qx < SX && qy < SY && qz < SZ && !want[index(qx, qy, qz)].isAir();
+                    sb.append(" | ").append(dn[d]).append(":world=").append(ws.isAir() ? "air" : BuiltInRegistries.BLOCK.getKey(ws.getBlock()).getPath())
+                            .append(schemSolid ? "(schem-solid)" : "");
+                }
+                r.add(sb.toString());
+                if (++found >= 8) break outer;
+            }
+            return r;
+        });
+        for (String line : out) GT.log(tag + " DIAG " + line);
+        String state = context.computeOnClient(c -> String.valueOf(ModuleManager.PRINT.debugState()));
+        GT.log(tag + " printer state: " + state);
+    }
+
     /** 清空城堡区域：y=63 是草方块地面（真实地形；短草需要泥土/草方块才能长），上方空气 */
     private static void clearCastleArena(TestSingleplayerContext sp) {
         sp.getServer().runOnServer(server -> {
@@ -188,6 +221,7 @@ public final class CastleGameTest implements FabricClientGameTest {
             left = mismatchCount(sp, sample, hist);
             GT.log(tag + " FAILED: " + left + " mismatches after " + TICKS + " ticks, by kind: " + hist);
             GT.log(tag + " first: " + sample);
+            diagnose(context, sp, tag);
         }
         context.runOnClient(c -> GT.disableAll());
     }
