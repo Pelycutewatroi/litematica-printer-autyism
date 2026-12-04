@@ -89,6 +89,14 @@ jobs:
           chmod +x gradlew
           xvfb-run -a ./gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=supportext --no-daemon --stacktrace
 
+      - name: Dump gametest metadata (debug)
+        if: always()
+        run: |
+          echo '=== fabric.mod.json files under build dirs ==='
+          find . -path '*/build/*' -name 'fabric.mod.json' | head -20
+          for f in $(find . -path '*/build/*' -name 'fabric.mod.json'); do echo "--- $f"; cat "$f"; echo; done || true
+          echo '=== grep ALE-GT in gradle output not available here; see run log ==='
+
       - name: Collect game logs
         if: always()
         run: |
