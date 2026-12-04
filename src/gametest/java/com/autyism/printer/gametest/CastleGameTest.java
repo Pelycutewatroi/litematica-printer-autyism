@@ -92,7 +92,7 @@ public final class CastleGameTest implements FabricClientGameTest {
     }
 
     /** 服务端对比整个体积，返回不一致的个数 */
-    private static int mismatchCount(TestSingleplayerContext sp, List<String> sample) {
+    private static int mismatchCount(TestSingleplayerContext sp, List<String> sample, Map<String, Integer> hist) {
         return sp.getServer().computeOnServer(server -> {
             int bad = 0;
             for (int y = 0; y < SY; y++) for (int z = 0; z < SZ; z++) for (int x = 0; x < SX; x++) {
@@ -101,10 +101,29 @@ public final class CastleGameTest implements FabricClientGameTest {
                 BlockState w = want[index(x, y, z)];
                 if (state != w) {
                     bad++;
+                    if (hist != null) {
+                        String key = "want " + BuiltInRegistries.BLOCK.getKey(w.getBlock()).getPath()
+                                + " got " + BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+                        hist.merge(key, 1, Integer::sum);
+                    }
                     if (sample != null && sample.size() < 20) sample.add(p.toShortString() + "=" + state + " (want " + w + ")");
                 }
             }
             return bad;
+        });
+    }
+
+    /** 清空城堡区域：y=63 是草方块地面（真实地形；短草需要泥土/草方块才能长），上方空气 */
+    private static void clearCastleArena(TestSingleplayerContext sp) {
+        sp.getServer().runOnServer(server -> {
+            for (int x = ORIGIN.getX() - 4; x <= MAX.getX() + 4; x++) {
+                for (int z = ORIGIN.getZ() - 4; z <= MAX.getZ() + 4; z++) {
+                    server.overworld().setBlockAndUpdate(new BlockPos(x, 63, z), Blocks.GRASS_BLOCK.defaultBlockState());
+                    for (int y = 64; y <= MAX.getY() + 4; y++) {
+                        server.overworld().setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
         });
     }
 
@@ -147,14 +166,14 @@ public final class CastleGameTest implements FabricClientGameTest {
             Configs.Print.LAYERED_MODE.setBooleanValue(layered);
         });
         // 每个场景从空地开始：清空城堡所在区域（y=63 基岩地面）
-        GT.clearArena(sp, ORIGIN.getX() - 4, ORIGIN.getZ() - 4, MAX.getX() + 4, MAX.getZ() + 4, MAX.getY() + 4);
+        clearCastleArena(sp);
         fly(context, sp, ORIGIN.getX() + 23.5, MAX.getY() + 3.0, ORIGIN.getZ() + 17.5);
         context.runOnClient(c -> GT.enablePrint());
         int left = -1;
         int tick;
         for (tick = 0; tick <= TICKS; tick++) {
             if (tick % CHECK_EVERY == 0) {
-                left = mismatchCount(sp, null);
+                left = mismatchCount(sp, null, null);
                 if (left == 0) break;
                 if (tick % 1000 == 0) GT.log(tag + " tick " + tick + ": " + left + " mismatches");
             }
@@ -165,8 +184,10 @@ public final class CastleGameTest implements FabricClientGameTest {
         } else {
             failures.add(name);
             List<String> sample = new ArrayList<>();
-            left = mismatchCount(sp, sample);
-            GT.log(tag + " FAILED: " + left + " mismatches after " + TICKS + " ticks, first: " + sample);
+            Map<String, Integer> hist = new java.util.TreeMap<>();
+            left = mismatchCount(sp, sample, hist);
+            GT.log(tag + " FAILED: " + left + " mismatches after " + TICKS + " ticks, by kind: " + hist);
+            GT.log(tag + " first: " + sample);
         }
         context.runOnClient(c -> GT.disableAll());
     }
