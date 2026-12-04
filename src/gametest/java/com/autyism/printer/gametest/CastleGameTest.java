@@ -145,7 +145,7 @@ public final class CastleGameTest implements FabricClientGameTest {
         });
         for (String line : out) GT.log(tag + " DIAG " + line);
         for (BlockPos bp : badPos) {
-            String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " decision=" + ModuleManager.PRINT.debugDecision(bp) + " queued=" + ModuleManager.PRINT.debugQueuedCount(bp));
+            String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " queued=" + ModuleManager.PRINT.debugQueuedCount(bp) + " lastQueue=" + ModuleManager.PRINT.debugQueuedInfo(bp));
             GT.log(tag + " POS " + bp.toShortString() + " " + dbg);
         }
         final int stuckY = ORIGIN.getY() + 26;
@@ -169,7 +169,7 @@ public final class CastleGameTest implements FabricClientGameTest {
         });
         for (String line : hist) GT.log(tag + " HIST " + line);
         for (BlockPos bp : topPos) {
-            String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " decision=" + ModuleManager.PRINT.debugDecision(bp) + " queued=" + ModuleManager.PRINT.debugQueuedCount(bp));
+            String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " queued=" + ModuleManager.PRINT.debugQueuedCount(bp) + " lastQueue=" + ModuleManager.PRINT.debugQueuedInfo(bp));
             GT.log(tag + " TOP " + bp.toShortString() + " " + dbg);
         }
         String state = context.computeOnClient(c -> String.valueOf(ModuleManager.PRINT.debugState()));
