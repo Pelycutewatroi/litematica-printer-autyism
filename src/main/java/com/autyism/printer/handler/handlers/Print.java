@@ -666,6 +666,11 @@ public class Print extends Module {
                     || required.getBlock() instanceof net.minecraft.world.level.block.piston.PistonBaseBlock)) {
                 deferToUpperLayer(blockPos);
                 com.autyism.printer.printer.PrintReport.INSTANCE.note(blockPos, com.autyism.printer.printer.PrintReport.Reason.SAFE_OBSERVER);
+            } else if (BlockMatchingType.get(required, current) == BlockMatchingType.MISSING_BLOCK && !required.canSurvive(level, blockPos)) {
+                // 放不住（背后 / 下面那格还没放：墙上的活板门、梯子等）：不能让它卡住这一层。
+                // 先 defer 到上面的层，让那层把支撑放上；回头补时 reopenLowerLayer 会把它拉回来
+                deferToUpperLayer(blockPos);
+                com.autyism.printer.printer.PrintReport.INSTANCE.note(blockPos, com.autyism.printer.printer.PrintReport.Reason.WAITING);
             } else {
                 com.autyism.printer.printer.PrintReport.INSTANCE.note(blockPos, required.getBlock() instanceof net.minecraft.world.level.block.BaseRailBlock
                         ? com.autyism.printer.printer.PrintReport.Reason.RAIL : com.autyism.printer.printer.PrintReport.Reason.WAITING);
