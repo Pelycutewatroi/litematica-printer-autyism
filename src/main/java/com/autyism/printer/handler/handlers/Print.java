@@ -1372,6 +1372,11 @@ public class Print extends Module {
     }
 
     @Override
+    protected boolean layerWaitingFar() {
+        return waitingFarPos != null;
+    }
+
+    @Override
     protected String debugLayerWait() {
         Integer layer = getCurrentLayer();
         long[] counts = layer == null ? null : loadedIndex.layerCounts(layer);

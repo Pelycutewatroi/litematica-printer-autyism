@@ -616,6 +616,13 @@ public abstract class Module extends ConfigUtils {
 
     /** 当前层连续多少个“实际在工作的 tick”没有任何放置尝试（暂停、离开范围时不计） */
     private int layerIdleTicks;
+    /** 分层：连续多少轮没放下任何方块、判定也没在等（整层卡住的兜底，见 onPassFinished） */
+    private int layerFailPasses;
+    private static final int LAYER_FORCE_PASSES = 60;
+    /** 分层：整层判定是否在等范围外的格子（玩家走过去）；子类覆盖 */
+    protected boolean layerWaitingFar() {
+        return false;
+    }
     @Nullable
     private int[] lastLayerBounds;
     /** 当前层还有没完成的格子、但连续这么多工作 tick 都没有放置尝试，就先打上一层，防止整机卡死 */
@@ -830,6 +837,18 @@ public abstract class Module extends ConfigUtils {
         boolean layerDone = !layerPending;
         // 整层判定：范围内这一轮都完成了，还要本层在已加载区块里的其余部分也都完成
         if (layerDone && wholeLayer) layerDone = restOfLayerDone(layerY);
+        // 整层卡住的兜底：连续多轮没有放下任何方块，判定也没在等统计 / 范围外的格子，说明剩下的都是“放不了、先等上一层”的格子。
+        // 以前这种情况下永远不换层：打印机卡在顶层，下面被 defer 的格子也等不到回头复查（castle noair-layered 214 mismatch）。
+        // 换层后 defer 清空，到顶回到最底层时会再复查。
+        if (layerDone || didWork) {
+            layerFailPasses = 0;
+        } else if (!layerVerdictPending() && !layerWaitingFar()) {
+            if (++layerFailPasses >= LAYER_FORCE_PASSES) {
+                layerFailPasses = 0;
+                layerDone = true;
+                System.out.println("[ALE-LAYER] layer " + layerY + " forced done: no progress for " + LAYER_FORCE_PASSES + " passes");
+            }
+        }
         if (traced && TickTrace.ENABLED) {
             TickTrace.detail("layer " + layerY + (layerDone ? " done" : layerPending ? " unfinished at " + describePos(lastPendingPos) : " rest: " + debugLayerWait()));
         }
@@ -844,6 +863,7 @@ public abstract class Module extends ConfigUtils {
         }
         if (layerDone) {
             layerIdleTicks = 0;
+            layerFailPasses = 0;
             List<PrinterBox> areaBoxes = getWorkAreaBoxes();
             int[] bounds = areaBoxes == null ? null : layerBounds(areaBoxes);
             if (bounds != null) {
@@ -937,6 +957,7 @@ public abstract class Module extends ConfigUtils {
         dbgLastReopen = found.toShortString() + " from layer " + layerY;
         layerY = found.getY();
         layerPending = false;
+        layerFailPasses = 0;
         layerAttempts.clear();
         layerAttemptRemaining.clear();
         layerDeferred.clear();
