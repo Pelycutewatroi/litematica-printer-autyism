@@ -84,10 +84,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Run SupportExtension client GameTest
+      - name: Run SupportExtension + OrientedSupport client GameTests
         run: |
           chmod +x gradlew
-          xvfb-run -a ./gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=supportext --no-daemon --stacktrace
+          xvfb-run -a ./gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=supportext,oriented --no-daemon --stacktrace
 
       - name: Dump gametest metadata (debug)
         if: always()

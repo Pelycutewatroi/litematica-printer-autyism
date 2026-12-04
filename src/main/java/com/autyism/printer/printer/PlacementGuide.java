@@ -524,12 +524,11 @@ public class PlacementGuide {
                         .setNeedWaitModifyLook();
             }
             case LECTERN -> {
-                // 讲台是放在地上的（下面那格是支撑），朝向由玩家水平朝向决定。
-                // 以前走默认的“有水平朝向的方块实体”分支，点的是 facing 那一面（旁边那格），
-                // 讲台下面那格是台阶 / 石头也点不到旁边，不放空中时一直放不了
+                // 讲台的朝向由水平视角决定，点哪一面都一样；下面有支撑时 getValidSide 会优先点下面那格，
+                // 没有支撑时还能顺着旁边已经放好的方块接出去（悬空的一排讲台）。
+                // 以前只留 DOWN：悬空讲台永远放不了，下面那格是台阶 / 石头时也点不到旁边。
                 Direction facing = ctx.requiredState.getValue(LecternBlock.FACING);
                 return new Action()
-                        .setSides(Direction.DOWN)
                         .setLookDirection(facing.getOpposite())
                         .setNeedWaitModifyLook();
             }
@@ -779,7 +778,11 @@ public class PlacementGuide {
                         if (
                         block instanceof DecoratedPotBlock ||
                         block instanceof CampfireBlock) facing = facing.getOpposite();
-                        action.setSides(facing).setLookDirection(facing.getOpposite());
+                        // 熔炉 / 烟熏炉 / 高炉 / 蜂巢 / 营火 / 饰纹陶罐这些方块的朝向完全由水平视角决定，点哪一面都一样。
+                        // 以前只留 facing 那一面：那一格还是空气时，就算脚下已经有支撑（或旁边有已放好的方块可以接）也点不到，
+                        // 整排 / 整片悬空方块就放不上或放错。放开所有面，getValidSide 会优先选脚下支撑，没有支撑再顺着已放好的邻居接出去。
+                        // 服务端用头部朝向决定 FACING，转头包要等确认，否则多人游戏里会用旧朝向放歪。
+                        action.setLookDirection(facing.getOpposite()).setNeedWaitModifyLook();
                     }
                     if (ctx.requiredState.hasProperty(BlockStateProperties.FACING)) {
                         facing = ctx.requiredState.getValue(BlockStateProperties.FACING);
@@ -787,9 +790,14 @@ public class PlacementGuide {
                             facing = facing.getOpposite();
                             action.setShift();
                         }
-                        if (ctx.requiredState.getBlock() instanceof BarrelBlock)
+                        // 木桶 / 发射器 / 投掷器的朝向由“最近的视角方向”决定（跟点哪一面无关），
+                        // 只留一面会在那一格是空气时放不了；同样放开所有面，交给 getValidSide 选支撑 / 邻居。
+                        boolean lookBasedFacing = block instanceof BarrelBlock || block instanceof DispenserBlock;
+                        if (block instanceof BarrelBlock)
                             action.setNeedWaitModifyLook();
-                        action.setSides(facing).setLookDirection(facing.getOpposite());
+                        if (!lookBasedFacing)
+                            action.setSides(facing);
+                        action.setLookDirection(facing.getOpposite());
                         if (block instanceof DispenserBlock)
                             action.setNeedWaitModifyLook();
                     }
