@@ -207,6 +207,13 @@ public class PlacementGuide {
                     sides.put(Direction.UP, new Vec3(0, 0.75, 0));
                     sides.put(facing.getOpposite(), new Vec3(0, 0.75, 0));
                 }
+                // 不放空中时：水平四面都能贴（半块由点的高度决定，朝向由视角决定，和点哪一面无关）。
+                // 以前只能贴背面 / 正面一面：上半台阶的背面还没放、上面也是空的，整排就卡在这一层（castle noair-layered）。
+                // 放空中时保持原来的面（第一个面就直接用，不受影响）
+                if (!Configs.Print.PLACE_IN_AIR.getBooleanValue()) {
+                    Vec3 hit = half == Half.TOP ? new Vec3(0, 0.75, 0) : new Vec3(0, 0, 0);
+                    for (Direction d : Direction.Plane.HORIZONTAL) sides.putIfAbsent(d, hit);
+                }
                 return new Action().setSides(sides).setLookDirection(facing);
             }
             case TRAPDOOR -> {
