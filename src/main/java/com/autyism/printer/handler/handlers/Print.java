@@ -870,6 +870,7 @@ public class Print extends Module {
                     + " adjustPos=" + (adjustPos == null ? null : adjustPos.toShortString()) + " have=" + level.getBlockState(blockPos));
         }
         placingIceForWater = false;
+        dbgNote(blockPos, "exec");
         lastOutcome = Outcome.NOT_POSSIBLE;
         // 范围内又有事做了：不再提示“走过去”
         waitingFarPos = null;
@@ -1056,6 +1057,8 @@ public class Print extends Module {
         }
         // 放下去用的物品（拿来判断这一格之后还要不要接着调整，例如先放没去皮的原木再去皮）
         Item usedItem = player.getMainHandItem().getItem();
+        dbgQueued(blockPos);
+        dbgNote(blockPos, "queued");
         action.queueAction(blockPos, side, useShift, player);
         lastOutcome = Outcome.QUEUED;
         notePlacementAttempt(blockPos);

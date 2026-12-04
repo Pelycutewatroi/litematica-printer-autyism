@@ -427,6 +427,9 @@ public abstract class Module extends ConfigUtils {
         dbgDecisions.put(pos.asLong(), what);
     }
     public String debugDecision(BlockPos pos) { return dbgDecisions.get(pos.asLong()); }
+    private final java.util.HashMap<Long, int[]> dbgQueuedCount = new java.util.HashMap<>();
+    protected void dbgQueued(BlockPos pos) { dbgQueuedCount.computeIfAbsent(pos.asLong(), k -> new int[1])[0]++; }
+    public int debugQueuedCount(BlockPos pos) { int[] a = dbgQueuedCount.get(pos.asLong()); return a == null ? 0 : a[0]; }
 
     /** 记录一次放置尝试（由具体模块在真正发出放置时调用） */
     protected void notePlacementAttempt(BlockPos pos) {
