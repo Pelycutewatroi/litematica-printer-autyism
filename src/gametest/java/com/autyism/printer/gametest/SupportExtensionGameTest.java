@@ -119,7 +119,7 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
         } catch (AssertionError e) {
             failures.add(name);
             List<String> m = GT.mismatches(sp, MIN, MAX, SupportExtensionGameTest::expected);
-            GT.log(tag + " FAILED: " + m.size() + " of " + total + " mismatches, first: " + m.subList(0, Math.min(12, m.size())));
+            GT.log(tag + " FAILED: " + m.size() + " of " + wanted + " mismatches, first: " + m.subList(0, Math.min(12, m.size())));
         }
         context.runOnClient(c -> GT.disableAll());
     }
