@@ -1,0 +1,189 @@
+package com.autyism.printer.gametest;
+
+import com.autyism.printer.config.Configs;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 真实投影测试：MedievalCastle-from-abfielder.litematic（47x50x34，6092 个非空气方块，168 种 palette）。
+ * 世界从空的基岩地面开始，打印机必须自己把整座城堡打完；每个 tick 检查一次（每 20 tick 对比整个体积）。
+ * 资源 castle_schematic.txt 由 .litematic 解码生成（P=调色板，B=非空气方块 x y z paletteIndex）。
+ */
+@SuppressWarnings({"UnstableApiUsage", "unchecked", "rawtypes"})
+public final class CastleGameTest implements FabricClientGameTest {
+    private static final int SX = 47, SY = 50, SZ = 34;
+    private static final BlockPos ORIGIN = new BlockPos(900, 64, 700);
+    private static final BlockPos MAX = ORIGIN.offset(SX - 1, SY - 1, SZ - 1);
+    private static final int TICKS = 12000;
+    private static final int CHECK_EVERY = 20;
+
+    private static BlockState[] want;   // 体积索引 x + z*SX + y*SX*SZ -> 期望状态（空气也写明）
+    private static int nonAir;
+
+    private static int index(int x, int y, int z) {
+        return x + z * SX + y * SX * SZ;
+    }
+
+    private static BlockState expected(BlockPos p) {
+        int x = p.getX() - ORIGIN.getX(), y = p.getY() - ORIGIN.getY(), z = p.getZ() - ORIGIN.getZ();
+        if (x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ) return Blocks.AIR.defaultBlockState();
+        return want[index(x, y, z)];
+    }
+
+    private static BlockState withProp(BlockState s, Property p, String v) {
+        java.util.Optional opt = p.getValue(v);
+        return opt.isPresent() ? s.setValue(p, (Comparable) opt.get()) : s;
+    }
+
+    private static void load() throws IOException {
+        Map<String, Block> blocks = new HashMap<>();
+        for (Block b : BuiltInRegistries.BLOCK) blocks.put(BuiltInRegistries.BLOCK.getKey(b).toString(), b);
+        List<String> lines;
+        try (InputStream in = CastleGameTest.class.getResourceAsStream("/castle_schematic.txt")) {
+            if (in == null) throw new IOException("castle_schematic.txt missing from gametest resources");
+            lines = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).lines().toList();
+        }
+        Map<Integer, BlockState> palette = new HashMap<>();
+        for (String line : lines) {
+            if (!line.startsWith("P ")) continue;
+            String[] parts = line.split(" ", 4);
+            int idx = Integer.parseInt(parts[1]);
+            Block b = blocks.get(parts[2]);
+            if (b == null) throw new IOException("unknown block in schematic: " + parts[2]);
+            BlockState s = b.defaultBlockState();
+            if (!"-".equals(parts[3])) {
+                for (String kv : parts[3].split(";")) {
+                    int eq = kv.indexOf('=');
+                    Property p = b.getStateDefinition().getProperty(kv.substring(0, eq));
+                    if (p != null) s = withProp(s, p, kv.substring(eq + 1));
+                }
+            }
+            palette.put(idx, s);
+        }
+        want = new BlockState[SX * SY * SZ];
+        java.util.Arrays.fill(want, Blocks.AIR.defaultBlockState());
+        nonAir = 0;
+        for (String line : lines) {
+            if (!line.startsWith("B ")) continue;
+            String[] p = line.split(" ");
+            BlockState s = palette.get(Integer.parseInt(p[4]));
+            if (s == null) throw new IOException("bad palette index: " + p[4]);
+            want[index(Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]))] = s;
+            nonAir++;
+        }
+    }
+
+    /** 服务端对比整个体积，返回不一致的个数 */
+    private static int mismatchCount(TestSingleplayerContext sp, List<String> sample) {
+        return sp.getServer().computeOnServer(server -> {
+            int bad = 0;
+            for (int y = 0; y < SY; y++) for (int z = 0; z < SZ; z++) for (int x = 0; x < SX; x++) {
+                BlockPos p = ORIGIN.offset(x, y, z);
+                BlockState state = server.overworld().getBlockState(p);
+                BlockState w = want[index(x, y, z)];
+                if (state != w) {
+                    bad++;
+                    if (sample != null && sample.size() < 20) sample.add(p.toShortString() + "=" + state + " (want " + w + ")");
+                }
+            }
+            return bad;
+        });
+    }
+
+    @Override
+    public void runTest(ClientGameTestContext context) {
+        GT.log("[castle] runTest entered, ale.gt='" + System.getProperty("ale.gt") + "'");
+        if (!GTFilter.enabled("castle")) return;
+        try {
+            load();
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        GT.log("[castle] loaded: " + nonAir + " non-air blocks in " + SX + "x" + SY + "x" + SZ);
+        List<String> failures = new ArrayList<>();
+        try (TestSingleplayerContext sp = GT.newWorld(context)) {
+            GT.randomTicksOff(sp);
+            sp.getServer().runCommand("gamemode creative @a");
+            GT.setSchematicStable(context, ORIGIN, MAX, CastleGameTest::expected);
+            run(context, sp, failures, "default", true, true);
+            run(context, sp, failures, "noair-layered", false, true);
+            if (!failures.isEmpty()) throw new AssertionError("[castle] failing case(s): " + failures);
+        } finally {
+            context.runOnClient(c -> {
+                GT.disableAll();
+                GT.configureCommon();
+            });
+            GT.removeAllPlacements(context);
+            TestSchematicRegion.clear();
+        }
+    }
+
+    private static void run(ClientGameTestContext context, TestSingleplayerContext sp, List<String> failures,
+                            String name, boolean placeInAir, boolean layered) {
+        String tag = "[castle " + name + "]";
+        context.runOnClient(c -> {
+            GT.disableAll();
+            GT.configureCommon();
+            Configs.Core.WORK_RANGE.setDoubleValue(60.0D);
+            Configs.Print.PLACE_IN_AIR.setBooleanValue(placeInAir);
+            Configs.Print.LAYERED_MODE.setBooleanValue(layered);
+        });
+        // 每个场景从空地开始：清空城堡所在区域（y=63 基岩地面）
+        GT.clearArena(sp, ORIGIN.getX() - 4, ORIGIN.getZ() - 4, MAX.getX() + 4, MAX.getZ() + 4, MAX.getY() + 4);
+        fly(context, sp, ORIGIN.getX() + 23.5, MAX.getY() + 3.0, ORIGIN.getZ() + 17.5);
+        context.runOnClient(c -> GT.enablePrint());
+        int left = -1;
+        int tick;
+        for (tick = 0; tick <= TICKS; tick++) {
+            if (tick % CHECK_EVERY == 0) {
+                left = mismatchCount(sp, null);
+                if (left == 0) break;
+                if (tick % 1000 == 0) GT.log(tag + " tick " + tick + ": " + left + " mismatches");
+            }
+            context.waitTick();
+        }
+        if (left == 0) {
+            GT.log(tag + " OK: all " + nonAir + " blocks placed in " + tick + " ticks");
+        } else {
+            failures.add(name);
+            List<String> sample = new ArrayList<>();
+            left = mismatchCount(sp, sample);
+            GT.log(tag + " FAILED: " + left + " mismatches after " + TICKS + " ticks, first: " + sample);
+        }
+        context.runOnClient(c -> GT.disableAll());
+    }
+
+    private static void fly(ClientGameTestContext context, TestSingleplayerContext sp, double x, double y, double z) {
+        context.runOnClient(c -> {
+            if (c.player != null) {
+                c.player.getAbilities().flying = true;
+                c.player.onUpdateAbilities();
+            }
+        });
+        sp.getServer().runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f 0 90", x, y, z));
+        context.waitFor(c -> c.player != null && Math.abs(c.player.getX() - x) < 0.01 && Math.abs(c.player.getY() - y) < 0.01, 400);
+        context.runOnClient(c -> {
+            c.player.getAbilities().flying = true;
+            c.player.onUpdateAbilities();
+        });
+        context.waitTicks(20);
+    }
+}
