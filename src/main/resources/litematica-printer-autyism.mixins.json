@@ -1,0 +1,39 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.autyism.printer.mixin.printer",
+  "compatibilityLevel": "${mixin_java}",
+  "mixins": [
+    "litematica.EasyPlaceUtilsAccessor",
+    "litematica.InventoryUtilsAccessor",
+    "litematica.MixinInventoryUtils",
+    "litematica.MixinMaterialListUtils",
+    "malilib.config.MixinConfigBase",
+    "malilib.config.MixinIConfigBase",
+    "mc.MixinBlockItem",
+    "mc.MixinConnection",
+    "mc.MixinGui",
+    "mc.MixinHud",
+    "mc.ServerboundMovePlayerPacketAccessor"
+  ],
+  "client": [
+    "litematica.gui.MixinLitematicaGuiMainMenu",
+    "malilib.MixinAbstractCraftingMenu",
+    "malilib.MixinGuiBaseButtonOverlap",
+    "litematica.MixinGuiSchematicVerifier",
+    "malilib.MixinGuiStringListEdit",
+    "mc.MixinClientCommonPacketListener",
+    "mc.MixinClientLevel",
+    "mc.MixinLevelBlockChange",
+    "mc.MixinConnectionRotationNote",
+    "mc.MixinBlockStatePredictionHandler",
+    "mc.MixinClientPacketListener",
+    "mc.MixinGui",
+    "mc.MixinLocalPlayer",
+    "mc.MixinMinecraft",
+    "mc.MixinMultiPlayerGameMode"${legacy_mixins}
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.autyism.printer.gametest.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LitematicaUtilsMixin",
+    "OpenScreenDelayMixin",
+    "NoGhostBlocksMixin",
+    "NoGhostBreakMixin",
+    "ClientUseRecordMixin",
+    "GameModeCarriedAccessor",
+    "ClientHeldSlotDebugMixin",
+    "SlotDedupeMixin",
+    "ProfileMixin",
+    "ProfilePlaceMixin",
+    "ProfileSendMixin"
+  ],
+  "mixins": [
+    "ServerUseItemOnDebugMixin",
+    "ServerUseItemDebugMixin",
+    "ConnectionLagMixin",
+    "ServerCarriedItemDebugMixin",
+    "ServerContainerClickDebugMixin",
+    "PistonMoveDebugMixin",
+    "ServerItemMismatchMixin",
+    "ServerPlayerTickDebugMixin",
+    "ServerBlockLogMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

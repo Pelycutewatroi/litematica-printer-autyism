@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "litematica-printer-autyism-gametest",
+  "version": "1.0.0",
+  "name": "Litematica Printer Autyism Edition GameTests",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.autyism.printer.gametest.LegacyGameTestRunner"
+    ],
+    "fabric-client-gametest": [
+      "com.autyism.printer.gametest.PrinterFixGameTest",
+      "com.autyism.printer.gametest.ContainerPauseGameTest",
+      "com.autyism.printer.gametest.ToolSwitchGameTest",
+      "com.autyism.printer.gametest.DeepslateGameTest",
+      "com.autyism.printer.gametest.BedrockGameTest",
+      "com.autyism.printer.gametest.LargeRangeGameTest",
+      "com.autyism.printer.gametest.BigPrintGameTest",
+      "com.autyism.printer.gametest.ServuxProtocolGameTest",
+      "com.autyism.printer.gametest.DragonGameTest",
+      "com.autyism.printer.gametest.ShulkerGameTest",
+      "com.autyism.printer.gametest.SignGameTest",
+      "com.autyism.printer.gametest.ComplexPrintGameTest",
+      "com.autyism.printer.gametest.OrientationGameTest",
+      "com.autyism.printer.gametest.RedstoneGameTest",
+      "com.autyism.printer.gametest.PerfGameTest",
+      "com.autyism.printer.gametest.FluidGameTest",
+      "com.autyism.printer.gametest.ModesGameTest",
+      "com.autyism.printer.gametest.BigFluidGameTest",
+      "com.autyism.printer.gametest.ShowcaseGameTest",
+      "com.autyism.printer.gametest.SwitchesGameTest",
+      "com.autyism.printer.gametest.SettingsShotsGameTest",
+      "com.autyism.printer.gametest.VisualsGameTest",
+      "com.autyism.printer.gametest.WaterlogGameTest",
+      "com.autyism.printer.gametest.AdjustFirstGameTest",
+      "com.autyism.printer.gametest.ProgressScopeGameTest",
+      "com.autyism.printer.gametest.LayerDoneGameTest",
+      "com.autyism.printer.gametest.ReportGameTest",
+      "com.autyism.printer.gametest.CrafterGameTest",
+      "com.autyism.printer.gametest.LayerRevisitGameTest",
+      "com.autyism.printer.gametest.LayerStartGameTest",
+      "com.autyism.printer.gametest.MachineGameTest",
+      "com.autyism.printer.gametest.ObserverFirstGameTest",
+      "com.autyism.printer.gametest.PrefetchGameTest"
+    ]
+  },
+  "mixins": [
+    "litematica-printer-autyism-gametest.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": "*",
+    "fabric-api": "*",
+    "minecraft": "*",
+    "litematica-printer-autyism": "*"
+  }
+}
