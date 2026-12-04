@@ -1058,7 +1058,7 @@ public class Print extends Module {
         // 放下去用的物品（拿来判断这一格之后还要不要接着调整，例如先放没去皮的原木再去皮）
         Item usedItem = player.getMainHandItem().getItem();
         dbgQueued(blockPos);
-        dbgNote(blockPos, "queued");
+        dbgNote(blockPos, "queued:" + action.getClass().getName() + ":" + side + ":" + useShift + ":" + player.getMainHandItem().getItem());
         action.queueAction(blockPos, side, useShift, player);
         lastOutcome = Outcome.QUEUED;
         notePlacementAttempt(blockPos);
