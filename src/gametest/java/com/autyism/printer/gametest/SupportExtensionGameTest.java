@@ -21,17 +21,24 @@ import java.util.Locale;
 @SuppressWarnings("UnstableApiUsage")
 public final class SupportExtensionGameTest implements FabricClientGameTest {
     private static final BlockPos MIN = new BlockPos(900, 65, 700);
-    private static final BlockPos MAX = new BlockPos(907, 66, 707);
+    private static final BlockPos MAX = new BlockPos(915, 70, 707);
+    /** 1 格宽的一条长链（只有最前面一格贴着 8x8 块）：必须一格一格顺着放 */
+    private static final int STRIP_MAX_X = 915;
+    /** 从 8x8 顶层往上的一根柱子：纵向的依赖链 */
+    private static final int PILLAR_X = 900;
+    private static final int PILLAR_TOP = 70;
     private static final int BASE_MAX_X = 903;
     private static final int BASE_MAX_Z = 703;
     private static final int TICKS = 1200;
 
     /** 投影：8x8 x 2 层石头 */
     private static BlockState expected(BlockPos p) {
-        boolean inside = p.getX() >= MIN.getX() && p.getX() <= MAX.getX()
-                && p.getZ() >= MIN.getZ() && p.getZ() <= MAX.getZ()
-                && p.getY() >= MIN.getY() && p.getY() <= MAX.getY();
-        return inside ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+        boolean block = p.getX() >= MIN.getX() && p.getX() <= 907
+                && p.getZ() >= MIN.getZ() && p.getZ() <= 707
+                && p.getY() >= MIN.getY() && p.getY() <= 66;
+        boolean strip = p.getZ() == MIN.getZ() && p.getY() == MIN.getY() && p.getX() > 907 && p.getX() <= STRIP_MAX_X;
+        boolean pillar = p.getX() == PILLAR_X && p.getZ() == MIN.getZ() && p.getY() > 66 && p.getY() <= PILLAR_TOP;
+        return block || strip || pillar ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
     }
 
     /** 世界开始时：只有 4x4 底座 */
@@ -83,7 +90,7 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
         context.runOnClient(c -> {
             GT.disableAll();
             GT.configureCommon();
-            Configs.Core.WORK_RANGE.setDoubleValue(8.0D);
+            Configs.Core.WORK_RANGE.setDoubleValue(16.0D);
             Configs.Print.PLACE_IN_AIR.setBooleanValue(placeInAir);
             Configs.Print.LAYERED_MODE.setBooleanValue(layered);
             Configs.Core.ITERATION_ORDER.setOptionListValue(order);
@@ -98,14 +105,15 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
                 server.overworld().setBlock(p, startWorld(p), 2 | 16);
             }
         });
-        fly(context, sp, MIN.getX() + 4.0, MIN.getZ() + 4.0);
+        fly(context, sp, 907.0, 704.0);
         context.runOnClient(c -> GT.enablePrint());
-        int total = (MAX.getX() - MIN.getX() + 1) * (MAX.getZ() - MIN.getZ() + 1) * (MAX.getY() - MIN.getY() + 1);
+        int total = (int) BlockPos.betweenClosed(MIN, MAX).spliterator().estimateSize();
+        int wanted = (int) BlockPos.betweenClosed(MIN, MAX).stream().filter(q -> !expected(q.immutable()).isAir()).count();
         try {
             int ticks = GT.waitServer(context,
                     () -> GT.mismatches(sp, MIN, MAX, SupportExtensionGameTest::expected).isEmpty(),
                     TICKS, tag + " not complete");
-            GT.log(tag + " OK: all " + total + " blocks placed in " + ticks + " ticks");
+            GT.log(tag + " OK: all " + wanted + " schematic blocks placed in " + ticks + " ticks");
         } catch (AssertionError e) {
             failures.add(name);
             List<String> m = GT.mismatches(sp, MIN, MAX, SupportExtensionGameTest::expected);
