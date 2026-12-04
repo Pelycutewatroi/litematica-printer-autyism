@@ -14,10 +14,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      # Gradle 9.8 + fabric-loom 1.18.2 run on JDK 25 (the build script itself needs it)
+      - name: Set up JDK 25 (runs Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # Project toolchain for MC 1.21.11 compiles with JDK 21
+      - name: Set up JDK 21 (toolchain)
+        id: jdk21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Point Gradle at the JDK 21 toolchain
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> ~/.gradle/gradle.properties
+          cat ~/.gradle/gradle.properties
 
       - uses: gradle/actions/setup-gradle@v4
 
