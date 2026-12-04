@@ -219,17 +219,23 @@ public class PlacementGuide {
             case TRAPDOOR -> {
                 Half half = ctx.requiredState.getValue(TrapDoorBlock.HALF);
                 Direction facing = ctx.requiredState.getValue(TrapDoorBlock.FACING);
-                if (!Configs.Print.PLACE_IN_AIR.getBooleanValue() && ctx.requiredState.getValue(TrapDoorBlock.OPEN)) {
-                    // 贴墙的活板门（开着的）：点它背靠的那面墙（墙在 facing 的反方向），点中的面就是它的朝向，
-                    // 上半 / 下半由点的高度决定。以前只点上面 / 下面，墙上的活板门没有可点的面，不放空中时一直放不了
-                    Vec3 hit = half == Half.TOP ? new Vec3(0, 0.75, 0) : new Vec3(0, -0.75, 0);
+                Direction vertical = half == Half.TOP ? Direction.UP : Direction.DOWN;
+                if (Configs.Print.PLACE_IN_AIR.getBooleanValue()) {
                     return new Action()
-                            .setSides(java.util.Map.of(facing.getOpposite(), hit))
+                            .setSides(vertical)
                             .setLookDirection(facing.getOpposite());
                 }
-                Direction side = half == Half.TOP ? Direction.UP : Direction.DOWN;
+                // 不放空中时两种点法都留着：
+                //  - 背靠的那面墙（facing 反方向）：点中的面就是朝向，上半 / 下半由点的高度决定；
+                //  - 上面 / 下面：半格由点的是下面还是上面决定，朝向由视角决定。
+                // 墙还没放（梯子、墙上的活板门互相等）时还能先点上下放上去，墙放好后再点墙；以前只留一种，
+                // 一圈活板门 / 梯子互相依赖时整块都放不了（castle noair-layered 的 y=72..74）。
+                Vec3 hit = half == Half.TOP ? new Vec3(0, 0.75, 0) : new Vec3(0, -0.75, 0);
+                Map<Direction, Vec3> sides = new java.util.EnumMap<>(Direction.class);
+                sides.put(facing.getOpposite(), hit);
+                sides.put(vertical, Vec3.ZERO);
                 return new Action()
-                        .setSides(side)
+                        .setSides(sides)
                         .setLookDirection(facing.getOpposite());
             }
             case STRIP_LOG -> {
@@ -514,6 +520,16 @@ public class PlacementGuide {
                 Direction wall = Configs.Print.PLACE_IN_AIR.getBooleanValue() ? facing : facing.getOpposite();
                 return new Action()
                         .setSides(wall)
+                        .setLookDirection(facing.getOpposite())
+                        .setNeedWaitModifyLook();
+            }
+            case LECTERN -> {
+                // 讲台是放在地上的（下面那格是支撑），朝向由玩家水平朝向决定。
+                // 以前走默认的“有水平朝向的方块实体”分支，点的是 facing 那一面（旁边那格），
+                // 讲台下面那格是台阶 / 石头也点不到旁边，不放空中时一直放不了
+                Direction facing = ctx.requiredState.getValue(LecternBlock.FACING);
+                return new Action()
+                        .setSides(Direction.DOWN)
                         .setLookDirection(facing.getOpposite())
                         .setNeedWaitModifyLook();
             }
@@ -1101,6 +1117,12 @@ public class PlacementGuide {
                     BreakUtils.INSTANCE.add(ctx);
                 }
             }
+            case LECTERN -> {
+                // 讲台的朝向不能点出来，放反了只能拆掉重放
+                if (printBreakWrongStateBlock) {
+                    BreakUtils.INSTANCE.add(ctx);
+                }
+            }
             case DEFAULT -> {
                 Class<?>[] ignored = new Class<?>[]
                         {FenceBlock.class,
@@ -1227,6 +1249,7 @@ public class PlacementGuide {
         CHEST(ChestBlock.class),                // 箱子
         OBSERVER(ObserverBlock.class),          // 侦测器
         LADDER(LadderBlock.class),              // 梯子
+        LECTERN(LecternBlock.class),            // 讲台
         LANTERN(LanternBlock.class),            // 灯笼
         ROD(RodBlock.class),                    // 末地烛 避雷针
         TRIPWIRE_HOOK(TripWireHookBlock.class), // 绊线钩
