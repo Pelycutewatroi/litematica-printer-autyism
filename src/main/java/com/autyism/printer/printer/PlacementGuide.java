@@ -211,8 +211,16 @@ public class PlacementGuide {
             }
             case TRAPDOOR -> {
                 Half half = ctx.requiredState.getValue(TrapDoorBlock.HALF);
-                Direction side = half == Half.TOP ? Direction.UP : Direction.DOWN;
                 Direction facing = ctx.requiredState.getValue(TrapDoorBlock.FACING);
+                if (!Configs.Print.PLACE_IN_AIR.getBooleanValue() && ctx.requiredState.getValue(TrapDoorBlock.OPEN)) {
+                    // 贴墙的活板门（开着的）：点它背靠的那面墙（墙在 facing 的反方向），点中的面就是它的朝向，
+                    // 上半 / 下半由点的高度决定。以前只点上面 / 下面，墙上的活板门没有可点的面，不放空中时一直放不了
+                    Vec3 hit = half == Half.TOP ? new Vec3(0, 0.75, 0) : new Vec3(0, -0.75, 0);
+                    return new Action()
+                            .setSides(java.util.Map.of(facing.getOpposite(), hit))
+                            .setLookDirection(facing.getOpposite());
+                }
+                Direction side = half == Half.TOP ? Direction.UP : Direction.DOWN;
                 return new Action()
                         .setSides(side)
                         .setLookDirection(facing.getOpposite());
@@ -494,8 +502,11 @@ public class PlacementGuide {
             }
             case LADDER -> {
                 Direction facing = ctx.requiredState.getValue(LadderBlock.FACING);
+                // 梯子背靠 facing 反方向那面墙：不用空中放置时要点那面墙（点它的 facing 面，得到这个朝向）。
+                // 以前点的是梯子前面那格，贴墙的梯子在不放空中时没有可点的面
+                Direction wall = Configs.Print.PLACE_IN_AIR.getBooleanValue() ? facing : facing.getOpposite();
                 return new Action()
-                        .setSides(facing)
+                        .setSides(wall)
                         .setLookDirection(facing.getOpposite())
                         .setNeedWaitModifyLook();
             }
