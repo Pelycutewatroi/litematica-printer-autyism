@@ -1385,7 +1385,7 @@ public class Print extends Module {
     @Override
     protected String debugExtra() {
         return " adjust=" + (adjustPos == null ? null : adjustPos.toShortString()) + " noEffect=" + adjustNoEffect
-                + " layerIndex=" + layerIndex;
+                + " layerIndex=" + layerIndex + " layerWait=[" + debugLayerWait() + "]";
     }
 
     @Override
