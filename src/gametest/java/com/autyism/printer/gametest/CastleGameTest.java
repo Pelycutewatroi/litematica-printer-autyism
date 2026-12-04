@@ -148,6 +148,30 @@ public final class CastleGameTest implements FabricClientGameTest {
             String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " decision=" + ModuleManager.PRINT.debugDecision(bp) + " queued=" + ModuleManager.PRINT.debugQueuedCount(bp));
             GT.log(tag + " POS " + bp.toShortString() + " " + dbg);
         }
+        final int stuckY = ORIGIN.getY() + 26;
+        List<BlockPos> topPos = new ArrayList<>();
+        List<String> hist = sp.getServer().computeOnServer(server -> {
+            List<String> r = new ArrayList<>();
+            java.util.TreeMap<Integer, Integer> yh = new java.util.TreeMap<>();
+            for (int y = 0; y < SY; y++) for (int z = 0; z < SZ; z++) for (int x = 0; x < SX; x++) {
+                BlockPos p = ORIGIN.offset(x, y, z);
+                BlockState w = want[index(x, y, z)];
+                BlockState have = server.overworld().getBlockState(p);
+                if (have == w) continue;
+                yh.merge(p.getY(), 1, Integer::sum);
+                if (p.getY() == stuckY && topPos.size() < 8) {
+                    topPos.add(p.immutable());
+                    r.add(p.toShortString() + " want=" + BuiltInRegistries.BLOCK.getKey(w.getBlock()).getPath() + " have=" + BuiltInRegistries.BLOCK.getKey(have.getBlock()).getPath());
+                }
+            }
+            r.add(0, "ymismatch=" + yh);
+            return r;
+        });
+        for (String line : hist) GT.log(tag + " HIST " + line);
+        for (BlockPos bp : topPos) {
+            String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " decision=" + ModuleManager.PRINT.debugDecision(bp) + " queued=" + ModuleManager.PRINT.debugQueuedCount(bp));
+            GT.log(tag + " TOP " + bp.toShortString() + " " + dbg);
+        }
         String state = context.computeOnClient(c -> String.valueOf(ModuleManager.PRINT.debugState()));
         GT.log(tag + " printer state: " + state);
     }
