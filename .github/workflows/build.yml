@@ -110,3 +110,59 @@ jobs:
           name: gametest-supportext-logs
           path: gt-logs/
           if-no-files-found: warn
+
+  gametest-castle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          java-package: jdk
+
+      - name: Set up JDK 25 (runs Gradle; last, so JAVA_HOME = 25)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Point Gradle at the JDK 21 toolchain
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> ~/.gradle/gradle.properties
+
+      - name: Install Xvfb
+        run: sudo apt-get update -y && sudo apt-get install -y xvfb libgl1 libopenal1
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Castle client GameTest
+        run: |
+          chmod +x gradlew
+          xvfb-run -a ./gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=castle --no-daemon --stacktrace
+
+      - name: Dump gametest metadata (debug)
+        if: always()
+        run: |
+          echo '=== fabric.mod.json files under build dirs ==='
+          find . -path '*/build/*' -name 'fabric.mod.json' | head -20
+          for f in $(find . -path '*/build/*' -name 'fabric.mod.json'); do echo "--- $f"; cat "$f"; echo; done || true
+          echo '=== grep ALE-GT in gradle output not available here; see run log ==='
+
+      - name: Collect game logs
+        if: always()
+        run: |
+          mkdir -p gt-logs
+          find . -path '*/run/*' \( -name 'latest.log' -o -name 'debug.log' \) -exec sh -c 'cp "$1" "gt-logs/$(echo "$1" | tr / _)"' _ {} \; || true
+          ls -la gt-logs || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gametest-castle-logs
+          path: gt-logs/
+          if-no-files-found: warn
