@@ -1050,7 +1050,7 @@ public class Print extends Module {
             useShift =
                     (Implementation.isInteractive(
                                             level.getBlockState(blockPos.relative(side)).getBlock())
-                                    && !(action instanceof ClickAction))
+                                    && (!(action instanceof ClickAction) || level.getBlockState(blockPos).canBeReplaced()))
                             || Configs.Print.PRINT_FORCED_SNEAK.getBooleanValue();
         } else {
             useShift = action.getShift();
