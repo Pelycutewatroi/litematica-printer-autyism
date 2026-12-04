@@ -41,6 +41,7 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
+        GT.log("[supportext] runTest entered, ale.gt='" + System.getProperty("ale.gt") + "'");
         if (!GTFilter.enabled("supportext")) return;
         List<String> failures = new ArrayList<>();
         try (TestSingleplayerContext sp = GT.newWorld(context)) {
