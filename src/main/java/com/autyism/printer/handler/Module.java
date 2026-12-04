@@ -433,6 +433,9 @@ public abstract class Module extends ConfigUtils {
     public String debugQueuedInfo(BlockPos pos) { return dbgQueuedInfo.get(pos.asLong()); }
     public int debugQueuedCount(BlockPos pos) { int[] a = dbgQueuedCount.get(pos.asLong()); return a == null ? 0 : a[0]; }
 
+    /** 测试用：清空逐格的诊断记录（每个配置开始前调用） */
+    public void debugResetDiag() { dbgDecisions.clear(); dbgQueuedCount.clear(); dbgReopens = 0; dbgLastReopen = ""; }
+
     /** 记录一次放置尝试（由具体模块在真正发出放置时调用） */
     protected void notePlacementAttempt(BlockPos pos) {
         if (layerY != null) {

@@ -220,6 +220,7 @@ public final class CastleGameTest implements FabricClientGameTest {
 
     private static void run(ClientGameTestContext context, TestSingleplayerContext sp, List<String> failures,
                             String name, boolean placeInAir, boolean layered) {
+        context.runOnClient(c -> ModuleManager.PRINT.debugResetDiag());
         String tag = "[castle " + name + "]";
         context.runOnClient(c -> {
             GT.disableAll();
