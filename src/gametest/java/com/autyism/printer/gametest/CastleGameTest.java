@@ -118,6 +118,7 @@ public final class CastleGameTest implements FabricClientGameTest {
     private static void diagnose(ClientGameTestContext context, TestSingleplayerContext sp, String tag) {
         int[][] dirs = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
         String[] dn = {"+x","-x","+y","-y","+z","-z"};
+        List<BlockPos> badPos = new ArrayList<>();
         List<String> out = sp.getServer().computeOnServer(server -> {
             List<String> r = new ArrayList<>();
             int found = 0;
@@ -137,11 +138,16 @@ public final class CastleGameTest implements FabricClientGameTest {
                             .append(schemSolid ? "(schem-solid)" : "");
                 }
                 r.add(sb.toString());
+                badPos.add(p.immutable());
                 if (++found >= 8) break outer;
             }
             return r;
         });
         for (String line : out) GT.log(tag + " DIAG " + line);
+        for (BlockPos bp : badPos) {
+            String dbg = context.computeOnClient(c -> ModuleManager.PRINT.debugPos(bp) + " decision=" + ModuleManager.PRINT.debugDecision(bp));
+            GT.log(tag + " POS " + bp.toShortString() + " " + dbg);
+        }
         String state = context.computeOnClient(c -> String.valueOf(ModuleManager.PRINT.debugState()));
         GT.log(tag + " printer state: " + state);
     }

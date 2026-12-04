@@ -418,6 +418,16 @@ public abstract class Module extends ConfigUtils {
     /** 只对要分几步才能做好的方块（音符盒、中继器、雪层、蜡烛……见 StepProgress）：上一次尝试时离目标还差几步 */
     private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap layerAttemptRemaining = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
 
+    /** 调试：每格最近一次的放置判定（测试 / 诊断用，不影响行为） */
+    private final java.util.HashMap<Long, String> dbgDecisions = new java.util.HashMap<>();
+    private int dbgReopens;
+    private String dbgLastReopen = "";
+    protected void dbgNote(BlockPos pos, String what) {
+        if (dbgDecisions.size() > 8192) dbgDecisions.clear();
+        dbgDecisions.put(pos.asLong(), what);
+    }
+    public String debugDecision(BlockPos pos) { return dbgDecisions.get(pos.asLong()); }
+
     /** 记录一次放置尝试（由具体模块在真正发出放置时调用） */
     protected void notePlacementAttempt(BlockPos pos) {
         if (layerY != null) {
@@ -626,7 +636,7 @@ public abstract class Module extends ConfigUtils {
 
     /** 调试 / 测试用：当前内部状态 */
     public String debugState() {
-        return "ticks=" + dbgTicks + " iters=" + dbgIters + " passes=" + dbgPasses + " rebuilds=" + dbgRebuilds + " scan=" + scanState + " waiting=" + waitingPos + " layer=" + layerY + " pending=" + layerPending
+        return "ticks=" + dbgTicks + " iters=" + dbgIters + " passes=" + dbgPasses + " rebuilds=" + dbgRebuilds + " scan=" + scanState + " waiting=" + waitingPos + " reopens=" + dbgReopens + " lastReopen=" + dbgLastReopen + " layer=" + layerY + " pending=" + layerPending
                 + " idle=" + layerIdleTicks + " box=" + (box == null ? null : box.get())
                 + " breakQueue=" + com.autyism.printer.utils.BreakUtils.INSTANCE.isNeedHandle()
                 + " lookWait=" + ActionManager.INSTANCE.needWaitModifyLook
@@ -915,6 +925,8 @@ public abstract class Module extends ConfigUtils {
         lastReopenTick = now;
         if (traced && TickTrace.ENABLED) TickTrace.detail("layer " + layerY + " -> " + found.getY() + ": missing block at " + found.toShortString());
         if (Boolean.getBoolean("ale.debuglayer")) System.out.println("[ALE-LAYER] back from layer " + layerY + " to " + found.getY() + ": missing block at " + found.toShortString());
+        dbgReopens++;
+        dbgLastReopen = found.toShortString() + " from layer " + layerY;
         layerY = found.getY();
         layerPending = false;
         layerAttempts.clear();

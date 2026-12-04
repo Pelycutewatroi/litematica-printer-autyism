@@ -658,6 +658,7 @@ public class Print extends Module {
         }
 
         Action action = guide.getAction(ctx);
+        dbgNote(blockPos, action == null ? "noAction" : "action:" + action.getClass().getSimpleName());
         if (action == null) {
             // “侦测器安全放置”判定现在不能放的侦测器/活塞：按规则跳过，分层模式下不让它卡住这一层
             if (Configs.Print.SAFELY_OBSERVER.getBooleanValue()
@@ -967,6 +968,7 @@ public class Print extends Module {
             return;
         }
         Direction side = action.getValidSide(level, blockPos);
+        dbgNote(blockPos, side == null ? "noSide" : "side:" + side);
         if (side == null) {
             addHighlight(blockPos, HighlightType.FAILED);
             // 没有能贴的面（墙上的火把、告示牌、头颅、梯子……要贴的那一格还没放）。那一格这一层马上会放：等它；
