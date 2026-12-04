@@ -83,7 +83,7 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
             }
         });
         fly(context, sp, MIN.getX() + 4.0, MIN.getZ() + 4.0);
-        context.runOnClient(GT::enablePrint);
+        context.runOnClient(c -> GT.enablePrint());
         try {
             int ticks = GT.waitServer(context,
                     () -> GT.mismatches(sp, MIN, MAX, SupportExtensionGameTest::expected).isEmpty(),
@@ -95,7 +95,7 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
             List<String> m = GT.mismatches(sp, MIN, MAX, SupportExtensionGameTest::expected);
             GT.log(tag + " FAILED: " + m.size() + " mismatches, first: " + m.subList(0, Math.min(12, m.size())));
         }
-        context.runOnClient(GT::disableAll);
+        context.runOnClient(c -> GT.disableAll());
     }
 
     private static void fly(ClientGameTestContext context, TestSingleplayerContext sp, double x, double z) {
