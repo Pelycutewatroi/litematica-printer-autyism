@@ -107,8 +107,10 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
         });
         fly(context, sp, 907.0, 704.0);
         context.runOnClient(c -> GT.enablePrint());
-        int total = (int) BlockPos.betweenClosed(MIN, MAX).spliterator().estimateSize();
-        int wanted = (int) BlockPos.betweenClosed(MIN, MAX).stream().filter(q -> !expected(q.immutable()).isAir()).count();
+        int wanted = 0;
+        for (BlockPos q : BlockPos.betweenClosed(MIN, MAX)) {
+            if (!expected(q.immutable()).isAir()) wanted++;
+        }
         try {
             int ticks = GT.waitServer(context,
                     () -> GT.mismatches(sp, MIN, MAX, SupportExtensionGameTest::expected).isEmpty(),
