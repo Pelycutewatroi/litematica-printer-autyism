@@ -120,8 +120,7 @@ public class ActionManager {
             aimHoldTick = -1;
             look = null;
             fakeLookOutstanding = false;
-            lastSentFakeLook = null;
-            PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
+            markRestore();
         }
         // Quy tắc: khi đang đi, không được để góc giả tồn tại. Server mô phỏng chuyển động theo góc đang giữ;
         // góc giả (yaw khác camera) làm lệch mô phỏng → server kéo người chơi về. Khôi phục góc thật trước, action chờ đứng yên.
@@ -175,10 +174,19 @@ public class ActionManager {
         }
         if (look != null) {
             // 同一个假视角每刻重发是纯冗余包（服务端头部已经是它），只在变化时发。E2E 复现：每 tick 重复发导致 "You are sending too many packets!" 踢人。
-            if (!look.equals(lastSentFakeLook)) {
+            if (!look.equals(deliveredLook)) {
+                // fix11: không gửi gói Rot riêng (mỗi tick chỉ 1 gói di chuyển). Góc aim nằm trên gói di chuyển
+                // vanilla cuối tick này (PacketUtils.getFixedPacket); USE đặt ở tick sau, khi server đã có góc.
+                if (aimRequestTick < 0) aimRequestTick = tickNow();
+                if (tickNow() - aimRequestTick < AIM_DELIVERY_TIMEOUT_TICKS) {
+                    needWaitModifyLook = true;
+                    return this;
+                }
+                // dự phòng: server vẫn chưa nhận góc sau nhiều tick
                 PacketUtils.sendLookPacket(player, look);
-                lastSentFakeLook = look;
             }
+            aimRequestTick = -1;
+            lastSentFakeLook = look;
             fakeLookOutstanding = true;
             lastFakeLookTick = tickNow();
         }
@@ -357,8 +365,7 @@ public class ActionManager {
         // 先清掉 look：sendLookPacket 也会经过 getFixedPacket，否则又会被换回假视角
         this.look = null;
         this.fakeLookOutstanding = false;
-        this.lastSentFakeLook = null;
-        PacketUtils.sendLookPacket(player, yaw, pitch);
+        markRestore();
     }
 
     /** 打印停下后服务端还挂着假视角（finishQueue 不恢复，方便同朝向的下一块）：空闲一段时间就换回玩家真实视角 */
@@ -368,6 +375,13 @@ public class ActionManager {
     private int usePacketsTick = -1;
     private int usePacketsThisTick;
     private PlayerLook lastSentFakeLook;
+    /** fix11: góc giả thực sự đã nằm trên gói di chuyển gửi đi (server đang giữ góc này) */
+    private PlayerLook deliveredLook;
+    /** fix11: cần trả góc thật; gói di chuyển kế tiếp mang góc camera thật (không gửi gói Rot riêng) */
+    public boolean restorePending;
+    private int aimRequestTick = -1;
+    /** fix11: chờ góc aim tới server tối đa bấy nhiêu tick trước khi dự phòng gửi Rot riêng */
+    private static final int AIM_DELIVERY_TIMEOUT_TICKS = 2;
     /** Print 设置：本次动作是否需要把视角临时转到点击点（见 Action.setAimAtClick） */
     public boolean aimAtClick;
     /** Stairs: cửa sổ yaw cho phép (null = không ràng buộc) */
@@ -395,8 +409,7 @@ public class ActionManager {
         aimHoldTick = -1;
         look = null;
         fakeLookOutstanding = false;
-        lastSentFakeLook = null;
-        PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
+        markRestore();
     }
 
     private static boolean isMovingHorizontally(LocalPlayer player) {
@@ -418,8 +431,25 @@ public class ActionManager {
         if (!fakeLookOutstanding || target != null || look != null) return;
         if (tickNow() - lastFakeLookTick < IDLE_RESTORE_TICKS) return;
         fakeLookOutstanding = false;
-        lastSentFakeLook = null;
-        PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
+        markRestore();
+    }
+
+    /** fix11: server đã nhận góc aim (gói di chuyển vanilla được viết lại) */
+    public void noteAimSent(PlayerLook sent) {
+        this.deliveredLook = sent;
+    }
+
+    /** fix11: gói di chuyển đã mang góc camera thật */
+    public void consumeRestore() {
+        this.restorePending = false;
+    }
+
+    /** fix11: trả góc thật qua gói di chuyển kế tiếp, không gửi gói Rot riêng */
+    private void markRestore() {
+        this.restorePending = true;
+        this.deliveredLook = null;
+        this.lastSentFakeLook = null;
+        this.aimRequestTick = -1;
     }
 
     public void clearQueue() {

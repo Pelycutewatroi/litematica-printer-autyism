@@ -59,11 +59,16 @@ public class PacketUtils {
     }
 
     private static Packet<?> getFixedPacket0(Packet<?> packet) {
+        if (ActionManager.INSTANCE.restorePending) {
+            Packet<?> real = restoreRealPacket(packet);
+            if (real != null) return real;
+        }
         PlayerLook playerLook = ActionManager.INSTANCE.look;
         // đang đi: không viết lại gói di chuyển thành góc giả (xem ActionManager.sendQueue)
         if (playerLook == null || ActionManager.INSTANCE.walkingNow || !(packet instanceof ServerboundMovePlayerPacket move)) {
             return packet;
         }
+        ActionManager.INSTANCE.noteAimSent(playerLook);
         boolean onGround = ((ServerboundMovePlayerPacketAccessor) packet).getOnGround();
         if (move instanceof ServerboundMovePlayerPacket.Rot) {
             return new ServerboundMovePlayerPacket.Rot(playerLook.yaw(), playerLook.pitch(), onGround
@@ -75,13 +80,49 @@ public class PacketUtils {
         // 把它们改造成 PosRot 反而会：StatusOnly 没有坐标（构造时是 0,0,0）→ 变成“传送到原点”，
         // Pos 每 tick 都带上打印机的假视角（包括抬头/低头）→ 走路、下落时被服务端拉回/纠正，
         // 看起来就是相机上下猛跳、人动不了、跳下去像卡住一样慢慢掉。所以只改 Rot / PosRot。
-        if (!(move instanceof ServerboundMovePlayerPacket.PosRot)) {
-            return packet;
+        // fix11: StatusOnly không có toạ độ -> đổi thành Rot (chỉ mang góc), vẫn đúng 1 gói di chuyển mỗi tick
+        if (move instanceof ServerboundMovePlayerPacket.StatusOnly) {
+            return new ServerboundMovePlayerPacket.Rot(playerLook.yaw(), playerLook.pitch(), onGround
+                    //? if >=1.21.2
+                    , ((ServerboundMovePlayerPacketAccessor) packet).getHorizontalCollision()
+            );
         }
+        // fix11: Pos giữ nguyên toạ độ và được nâng thành PosRot mang góc aim (xem khối bên dưới)
         double x = ((ServerboundMovePlayerPacketAccessor) packet).getX();
         double y = ((ServerboundMovePlayerPacketAccessor) packet).getY();
         double z = ((ServerboundMovePlayerPacketAccessor) packet).getZ();
         return new ServerboundMovePlayerPacket.PosRot(x, y, z, playerLook.yaw(), playerLook.pitch(), onGround
+                //? if >=1.21.2
+                , ((ServerboundMovePlayerPacketAccessor) packet).getHorizontalCollision()
+        );
+    }
+
+    /**
+     * fix11: khi restorePending, gói di chuyển kế tiếp mang góc camera thật. Rot/PosRot của vanilla đã có góc thật;
+     * Pos và StatusOnly được nâng thành PosRot/Rot với góc thật. Không gửi gói riêng, nên mỗi tick vẫn chỉ 1 gói.
+     */
+    private static Packet<?> restoreRealPacket(Packet<?> packet) {
+        if (!(packet instanceof ServerboundMovePlayerPacket move)) return null;
+        ActionManager.INSTANCE.consumeRestore();
+        if (move instanceof ServerboundMovePlayerPacket.Rot || move instanceof ServerboundMovePlayerPacket.PosRot) {
+            return packet;
+        }
+        LocalPlayer player = client.player;
+        if (player == null) return packet;
+        float yaw = player.getYRot();
+        float pitch = player.getXRot();
+        boolean onGround = ((ServerboundMovePlayerPacketAccessor) packet).getOnGround();
+        if (move instanceof ServerboundMovePlayerPacket.StatusOnly) {
+            return new ServerboundMovePlayerPacket.Rot(yaw, pitch, onGround
+                    //? if >=1.21.2
+                    , ((ServerboundMovePlayerPacketAccessor) packet).getHorizontalCollision()
+            );
+        }
+        return new ServerboundMovePlayerPacket.PosRot(
+                ((ServerboundMovePlayerPacketAccessor) packet).getX(),
+                ((ServerboundMovePlayerPacketAccessor) packet).getY(),
+                ((ServerboundMovePlayerPacketAccessor) packet).getZ(),
+                yaw, pitch, onGround
                 //? if >=1.21.2
                 , ((ServerboundMovePlayerPacketAccessor) packet).getHorizontalCollision()
         );
