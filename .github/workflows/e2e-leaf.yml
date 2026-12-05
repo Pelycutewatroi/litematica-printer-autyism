@@ -239,7 +239,7 @@ jobs:
           for i in $(seq 1 1200); do
                       if [ "$i" -eq 60 ] || [ "$i" -eq 150 ] || [ "$i" -eq 300 ]; then
             echo "== server probe at poll $i" >> run/e2e/server-probe.txt
-            python3 .github/e2e/rcon.py 127.0.0.1 25575 RCON_PW "execute if block 919 64 705 minecraft:grass_block" "execute if block 912 64 704 minecraft:grass_block" "execute if block 900 64 700 minecraft:grass_block" "execute if block 918 64 704 minecraft:grass_block" "execute if block 919 63 705 minecraft:grass_block" >> run/e2e/server-probe.txt 2>&1 || echo "probe failed" >> run/e2e/server-probe.txt
+            python3 .github/e2e/rcon.py 127.0.0.1 25575 RCON_PW "data get entity ALEGameTest Pos" "data get entity ALEGameTest SelectedItemSlot" "execute if block 919 64 705 minecraft:air" "execute if block 919 64 705 minecraft:dirt" "execute if block 919 64 705 minecraft:grass_block" "execute if block 912 64 704 minecraft:air" "execute if block 900 64 700 minecraft:air" "execute if block 919 63 705 minecraft:grass_block" >> run/e2e/server-probe.txt 2>&1 || echo "probe failed" >> run/e2e/server-probe.txt
           fi
           if [ -f run/e2e/e2e-done ]; then echo "client finished after ${i} polls"; break; fi
             if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client process ended"; break; fi
