@@ -1,5 +1,5 @@
-[14:50:04] printing
-state=2 tick=4800 clientMismatches=5900
+[14:50:35] printing
+state=2 tick=5600 clientMismatches=5901
 == server probe at poll 60
 > data get entity ALEGameTest Pos
 ALEGameTest has the following entity data: [914.5d, 65.0d, 711.5d]
