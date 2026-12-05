@@ -44,7 +44,9 @@ public class PlayerUtils {
             int raised = com.autyism.printer.printer.ReachHelper.legacyRaised();
             return raised > 0 ? Math.max(4.9, raised + 1) : 4.9;
             *///?} else
-            return client.player.blockInteractionRange() + 1;
+            // 服务端按方块中心量距离（交互距离 + 1），打印机量的是到方块最近一点：中心比最近点最多远半条对角线（0.87），
+            // 不减的话，离得刚好的方块中心已超出服务端距离，放置会被撤回（E2E：打印机反复放 (919,64,705)，服务端拒绝）
+            return client.player.blockInteractionRange() + 1 - 0.87;
         }
         return defaultRange;
     }
