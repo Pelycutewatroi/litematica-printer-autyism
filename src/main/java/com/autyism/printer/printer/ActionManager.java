@@ -57,7 +57,7 @@ public class ActionManager {
     private boolean headMarkerSent;
     private int headWaitStart;
     /** 收不到确认时最多等多久（之后照常放，避免卡住） */
-    private static final int HEAD_WAIT_TIMEOUT_TICKS = 40;
+    private static final int HEAD_WAIT_TIMEOUT_TICKS = 5; // 40 tick (~2s) 会让假视角挂很久：卡顿 + 多人里玩家移动被拉回
 
     private static int tickNow() {
         var p = net.minecraft.client.Minecraft.getInstance().player;
