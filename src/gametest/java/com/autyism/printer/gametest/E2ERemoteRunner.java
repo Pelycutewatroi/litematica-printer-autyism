@@ -103,7 +103,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
             if (mc.player.position().distanceTo(STAND) < 40) {
                 GT.disableAll();
                 GT.configureCommon();
-                Configs.Core.WORK_RANGE.setDoubleValue(6.0D);
+                Configs.Core.WORK_RANGE.setDoubleValue(0.0D); // 0 = dùng tầm tương tác thật（约 4.5），超出的放置服务端会撤回
                 Configs.Placement.PLACE_BLOCKS_PER_TICK.setIntegerValue(2);
                 Configs.Placement.PLACE_INTERVAL.setIntegerValue(0);
                 Configs.Print.PLACE_IN_AIR.setBooleanValue(false);
