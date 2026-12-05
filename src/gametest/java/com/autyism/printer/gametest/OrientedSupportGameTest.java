@@ -73,7 +73,6 @@ public final class OrientedSupportGameTest implements FabricClientGameTest {
         return Blocks.AIR.defaultBlockState();
     }
 
-    @Override
     /**
      * 打印机用假视角时只该改真正带视角的移动包（Rot / PosRot）。Pos（只报坐标）和 StatusOnly（只报落地状态）
      * 必须原样发出去：以前它们也会被改造成 PosRot，StatusOnly 没有坐标（构造时 0,0,0）就变成“传送到原点”，

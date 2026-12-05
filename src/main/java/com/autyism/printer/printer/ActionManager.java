@@ -300,7 +300,7 @@ public class ActionManager {
         PlayerLook fake = this.look;
         if (fake == null) return;
         LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
-        if (player == null) return;
+        if (player == null || player.connection == null) return;
         float yaw = player.getYRot();
         float pitch = player.getXRot();
         if (Direction.fromYRot(yaw) == Direction.fromYRot(fake.yaw()) && Math.abs(pitch - fake.pitch()) < 0.01F) {
