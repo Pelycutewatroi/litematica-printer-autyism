@@ -132,7 +132,11 @@ public class ActionManager {
             protocolProbe = need.getAxis().isHorizontal() && serverHeadDir != need;
         }
         if (look != null) {
-            PacketUtils.sendLookPacket(player, look);
+            // 同一个假视角每刻重发是纯冗余包（服务端头部已经是它），只在变化时发。E2E 复现：每 tick 重复发导致 "You are sending too many packets!" 踢人。
+            if (!look.equals(lastSentFakeLook)) {
+                PacketUtils.sendLookPacket(player, look);
+                lastSentFakeLook = look;
+            }
             fakeLookOutstanding = true;
             lastFakeLookTick = tickNow();
         }
@@ -311,18 +315,21 @@ public class ActionManager {
         // 先清掉 look：sendLookPacket 也会经过 getFixedPacket，否则又会被换回假视角
         this.look = null;
         this.fakeLookOutstanding = false;
+        this.lastSentFakeLook = null;
         PacketUtils.sendLookPacket(player, yaw, pitch);
     }
 
     /** 打印停下后服务端还挂着假视角（finishQueue 不恢复，方便同朝向的下一块）：空闲一段时间就换回玩家真实视角 */
     private static final int IDLE_RESTORE_TICKS = 10;
     private boolean fakeLookOutstanding;
+    private PlayerLook lastSentFakeLook;
     private int lastFakeLookTick;
 
     public void restoreIfIdle(LocalPlayer player) {
         if (!fakeLookOutstanding || target != null || look != null) return;
         if (tickNow() - lastFakeLookTick < IDLE_RESTORE_TICKS) return;
         fakeLookOutstanding = false;
+        lastSentFakeLook = null;
         PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
     }
 
