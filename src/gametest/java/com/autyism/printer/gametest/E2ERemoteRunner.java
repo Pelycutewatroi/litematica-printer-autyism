@@ -22,7 +22,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
     private static final boolean ENABLED = Boolean.getBoolean("ale.e2e");
     private static final Path DIR = Path.of(System.getProperty("ale.e2e.dir", "run/e2e"));
     private static final Vec3 STAND = new Vec3(923.5, 117.0, 717.5);
-    private static final int BUDGET_TICKS = 9000;
+    private static final int BUDGET_TICKS = 6000;
     private static final int CHECK_EVERY = 200;
     private static final int WAIT_MAX_TICKS = 20 * 60 * 5;
 
@@ -62,6 +62,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
         }
         hover(mc);
         if (state == 1) {
+            if (waited % 100 == 0) write("e2e-progress", "state=1 waiting pos=" + mc.player.position());
             if (mc.player.position().distanceTo(STAND) < 40) {
                 GT.disableAll();
                 GT.configureCommon();
@@ -81,6 +82,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
         if (printTicks % CHECK_EVERY != 0) return;
         int bad = clientMismatches(mc);
         GT.log("[e2e] tick " + printTicks + ": client-view mismatches " + bad);
+        write("e2e-progress", "state=2 tick=" + printTicks + " clientMismatches=" + bad);
         if (bad == 0 || printTicks >= BUDGET_TICKS) {
             GT.disableAll();
             write("e2e-done", "ticks=" + printTicks + " clientMismatches=" + bad);

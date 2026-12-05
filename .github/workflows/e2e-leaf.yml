@@ -216,9 +216,10 @@ jobs:
           $RC "op ALEGameTest"
           $RC "gamemode creative ALEGameTest"
           $RC "tp ALEGameTest 923.5 117 717.5"
-          for i in $(seq 1 300); do
+          for i in $(seq 1 120); do
             if [ -f run/e2e/e2e-done ]; then break; fi
             if ! kill -0 "$(cat client.pid)" 2>/dev/null; then break; fi
+            if [ $((i % 6)) -eq 0 ]; then echo "progress: $(cat run/e2e/e2e-progress 2>/dev/null)"; fi
             sleep 10
           done
           cat run/e2e/e2e-done 2>/dev/null || { echo "no e2e-done written"; tail -n 300 client.log; exit 1; }
