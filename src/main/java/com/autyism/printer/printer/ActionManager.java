@@ -133,6 +133,8 @@ public class ActionManager {
         }
         if (look != null) {
             PacketUtils.sendLookPacket(player, look);
+            fakeLookOutstanding = true;
+            lastFakeLookTick = tickNow();
         }
         if (DEBUG_LOOK) {
             System.out.println("[printer-look] target=" + target + " protocol=" + useProtocol + " side=" + side + " look=" + look + " needWait=" + needWaitModifyLook
@@ -308,7 +310,20 @@ public class ActionManager {
         }
         // 先清掉 look：sendLookPacket 也会经过 getFixedPacket，否则又会被换回假视角
         this.look = null;
+        this.fakeLookOutstanding = false;
         PacketUtils.sendLookPacket(player, yaw, pitch);
+    }
+
+    /** 打印停下后服务端还挂着假视角（finishQueue 不恢复，方便同朝向的下一块）：空闲一段时间就换回玩家真实视角 */
+    private static final int IDLE_RESTORE_TICKS = 10;
+    private boolean fakeLookOutstanding;
+    private int lastFakeLookTick;
+
+    public void restoreIfIdle(LocalPlayer player) {
+        if (!fakeLookOutstanding || target != null || look != null) return;
+        if (tickNow() - lastFakeLookTick < IDLE_RESTORE_TICKS) return;
+        fakeLookOutstanding = false;
+        PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
     }
 
     public void clearQueue() {

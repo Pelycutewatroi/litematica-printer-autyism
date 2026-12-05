@@ -107,6 +107,7 @@ public class ModuleManager {
             if (!module.isActive()) MissingMaterialTracker.getInstance().dropSource(module);
         }
 
+        ActionManager.INSTANCE.restoreIfIdle(mc.player);
         if (ActionManager.INSTANCE.sendQueue(mc.player).needWaitModifyLook) {
             TickTrace.stop("look-wait");
             return;
