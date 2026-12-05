@@ -1,2 +1,19 @@
-[14:48:28] printing
-state=2 tick=3000 clientMismatches=5895
+[14:48:59] printing
+state=2 tick=3600 clientMismatches=5896
+== server probe at poll 60
+> data get entity ALEGameTest Pos
+ALEGameTest has the following entity data: [914.5d, 65.0d, 711.5d]
+> data get entity ALEGameTest SelectedItemSlot
+ALEGameTest has the following entity data: 0
+> execute if block 919 64 705 minecraft:air
+Test passed
+> execute if block 919 64 705 minecraft:dirt
+Test failed
+> execute if block 919 64 705 minecraft:grass_block
+Test failed
+> execute if block 912 64 704 minecraft:air
+Test passed
+> execute if block 900 64 700 minecraft:air
+Test passed
+> execute if block 919 63 705 minecraft:grass_block
+Test passed
