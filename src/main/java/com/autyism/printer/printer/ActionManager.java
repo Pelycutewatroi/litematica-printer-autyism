@@ -124,6 +124,17 @@ public class ActionManager {
             clearQueue();
             return this;
         }
+        // E2E 实测（packets.log）：不限制时一个 tick 能发 20+ 个 ServerboundUseItemOnPacket，服务端判定刷包，踢出客户端。
+        // 每 tick 最多发 MAX_USE_PACKETS_PER_TICK 个交互包，超出的动作留在队列里，下一 tick 再发（不丢动作）。
+        if (tickNow() == usePacketsTick && usePacketsThisTick >= MAX_USE_PACKETS_PER_TICK) {
+            needWaitModifyLook = true;
+            return this;
+        }
+        if (tickNow() != usePacketsTick) {
+            usePacketsTick = tickNow();
+            usePacketsThisTick = 0;
+        }
+
         // 用协议放一个看头部朝向的方块（侦测器、活塞、发射器……水平朝向），而服务端的头还不朝那边：
         // 放对了只能是服务端按协议放的（原版这时用的是旧的头部朝向），所以这一块能确定服务端认不认协议（见 ServerProtocol）
         boolean protocolProbe = false;
@@ -203,6 +214,7 @@ public class ActionManager {
             int countBefore = handBefore.getCount();
             // 手上那一组是同一个对象，放完最后一个以后它自己就成了空的：先记下放之前是不是空手
             boolean hadItem = !handBefore.isEmpty();
+            usePacketsThisTick++;
             long sendStart = TickTrace.ENABLED ? System.nanoTime() : 0;
             if (exactRail != null && workPos != null) {
                 // 服务端也有 ALE：这节铁轨直接放成投影里的形状（见 AleRails）
@@ -322,6 +334,9 @@ public class ActionManager {
     /** 打印停下后服务端还挂着假视角（finishQueue 不恢复，方便同朝向的下一块）：空闲一段时间就换回玩家真实视角 */
     private static final int IDLE_RESTORE_TICKS = 10;
     private boolean fakeLookOutstanding;
+    private static final int MAX_USE_PACKETS_PER_TICK = 2;
+    private int usePacketsTick = -1;
+    private int usePacketsThisTick;
     private PlayerLook lastSentFakeLook;
     private int lastFakeLookTick;
 
