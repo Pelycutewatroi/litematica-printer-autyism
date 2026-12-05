@@ -123,6 +123,16 @@ public class ActionManager {
             lastSentFakeLook = null;
             PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
         }
+        // Quy tắc: khi đang đi, không được để góc giả tồn tại. Server mô phỏng chuyển động theo góc đang giữ;
+        // góc giả (yaw khác camera) làm lệch mô phỏng → server kéo người chơi về. Khôi phục góc thật trước, action chờ đứng yên.
+        walkingNow = isMovingHorizontally(player);
+        if (walkingNow) {
+            if (fakeLookOutstanding || aimHoldTick >= 0) restoreRealLookNow(player);
+            if (look != null && target != null) {
+                needWaitModifyLook = true;
+                return this;
+            }
+        }
         if (target == null || side == null || hitModifier == null) {
             clearQueue();
             return this;
@@ -362,6 +372,8 @@ public class ActionManager {
     public boolean aimAtClick;
     /** Stairs: cửa sổ yaw cho phép (null = không ràng buộc) */
     public Float aimWindowYaw;
+    /** Người chơi đang đi (theo vận tốc ngang): PacketUtils không được viết lại gói di chuyển thành góc giả */
+    public boolean walkingNow;
     /** Góc giả được giữ qua gói flying của tick đặt; -1 = không giữ */
     private int aimHoldTick = -1;
     /** 本次 sendQueue 是否临时换了视角：发出后要立刻换回真实视角 */
@@ -377,6 +389,14 @@ public class ActionManager {
         // 原来这里按 (朝向角度+90) 去 yRot，但 yRot 的参数是弧度，结果是一个毫无意义的随机旋转，门轴因此会放反
         Vec3 rotatedHitModifier = hitModifier.scale(0.5);
         return targetCenter.add(sideOffset).add(rotatedHitModifier);
+    }
+
+    private void restoreRealLookNow(LocalPlayer player) {
+        aimHoldTick = -1;
+        look = null;
+        fakeLookOutstanding = false;
+        lastSentFakeLook = null;
+        PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
     }
 
     private static boolean isMovingHorizontally(LocalPlayer player) {

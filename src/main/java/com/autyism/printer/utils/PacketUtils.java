@@ -60,7 +60,8 @@ public class PacketUtils {
 
     private static Packet<?> getFixedPacket0(Packet<?> packet) {
         PlayerLook playerLook = ActionManager.INSTANCE.look;
-        if (playerLook == null || !(packet instanceof ServerboundMovePlayerPacket move)) {
+        // đang đi: không viết lại gói di chuyển thành góc giả (xem ActionManager.sendQueue)
+        if (playerLook == null || ActionManager.INSTANCE.walkingNow || !(packet instanceof ServerboundMovePlayerPacket move)) {
             return packet;
         }
         boolean onGround = ((ServerboundMovePlayerPacketAccessor) packet).getOnGround();
