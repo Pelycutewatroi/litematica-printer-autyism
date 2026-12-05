@@ -1,1 +1,2 @@
-[14:45:33] waiting for client to reach the world
+[14:46:22] printing
+state=2 tick=400 clientMismatches=5899
