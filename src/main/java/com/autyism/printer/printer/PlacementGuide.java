@@ -214,7 +214,11 @@ public class PlacementGuide {
                     Vec3 hit = half == Half.TOP ? new Vec3(0, 0.75, 0) : new Vec3(0, 0, 0);
                     for (Direction d : Direction.Plane.HORIZONTAL) sides.putIfAbsent(d, hit);
                 }
-                return new Action().setSides(sides).setLookDirection(facing).setNeedWaitModifyLook();
+                if (Configs.Print.PLACE_IN_AIR.getBooleanValue()) {
+                    return new Action().setSides(sides).setLookDirection(facing).setNeedWaitModifyLook();
+                }
+                // Không còn ép yaw cardinal + head-wait: Print chọn mặt đỡ khả thi, ActionManager nhắm đúng điểm click
+                return new Action().setSides(sides).setAimWindow(facing);
             }
             case TRAPDOOR -> {
                 Half half = ctx.requiredState.getValue(TrapDoorBlock.HALF);

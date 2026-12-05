@@ -116,6 +116,13 @@ public class ActionManager {
     }
 
     public ActionManager sendQueue(LocalPlayer player) {
+        if (aimHoldTick >= 0 && (isMovingHorizontally(player) || (target == null && tickNow() != aimHoldTick))) {
+            aimHoldTick = -1;
+            look = null;
+            fakeLookOutstanding = false;
+            lastSentFakeLook = null;
+            PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
+        }
         if (target == null || side == null || hitModifier == null) {
             clearQueue();
             return this;
@@ -150,6 +157,10 @@ public class ActionManager {
                 return this;
             }
             look = aimLookAt(player, clickPoint());
+            if (aimWindowYaw != null) {
+                float diff = Math.abs(((look.yaw() - aimWindowYaw) % 360 + 540) % 360 - 180);
+                if (diff > 44f) { look = null; needWaitModifyLook = true; return this; }
+            }
             aimedThisUse = true;
         }
         if (look != null) {
@@ -249,14 +260,16 @@ public class ActionManager {
         } else if (!useShift && wasSneak) {
             setShift(player, true);
         }
-        if (aimedThisUse) {
-            aimedThisUse = false;
-            look = null;
-            fakeLookOutstanding = false;
-            lastSentFakeLook = null;
-            PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
-        }
+        boolean holdAim = aimedThisUse;
+        PlayerLook heldLook = look;
+        aimedThisUse = false;
         finishQueue();
+        if (holdAim) {
+            look = heldLook;
+            aimHoldTick = tickNow();
+            fakeLookOutstanding = true;
+            lastFakeLookTick = tickNow();
+        }
         sentCount++;
         return this;
     }
@@ -347,6 +360,10 @@ public class ActionManager {
     private PlayerLook lastSentFakeLook;
     /** Print 设置：本次动作是否需要把视角临时转到点击点（见 Action.setAimAtClick） */
     public boolean aimAtClick;
+    /** Stairs: cửa sổ yaw cho phép (null = không ràng buộc) */
+    public Float aimWindowYaw;
+    /** Góc giả được giữ qua gói flying của tick đặt; -1 = không giữ */
+    private int aimHoldTick = -1;
     /** 本次 sendQueue 是否临时换了视角：发出后要立刻换回真实视角 */
     private boolean aimedThisUse;
     private int lastFakeLookTick;

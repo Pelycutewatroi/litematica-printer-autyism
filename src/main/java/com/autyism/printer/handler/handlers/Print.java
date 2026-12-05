@@ -973,7 +973,9 @@ public class Print extends Module {
             lastOutcome = Outcome.WAITING;
             return;
         }
-        Direction side = action.getValidSide(level, blockPos);
+        Direction side = action.isAimWindow() && !Configs.Print.PLACE_IN_AIR.getBooleanValue()
+                ? action.getFeasibleSide(level, blockPos, player)
+                : action.getValidSide(level, blockPos);
         dbgNote(blockPos, side == null ? "noSide" : "side:" + side);
         if (side == null) {
             addHighlight(blockPos, HighlightType.FAILED);
@@ -1065,6 +1067,7 @@ public class Print extends Module {
         dbgQueued(blockPos, action.getClass().getName() + " side=" + side + " shift=" + useShift + " item=" + player.getMainHandItem().getItem() + " sides=" + action.getSides().get(side));
         action.queueAction(blockPos, side, useShift, player);
         ActionManager.INSTANCE.aimAtClick = action.isAimAtClick();
+        ActionManager.INSTANCE.aimWindowYaw = action.getAimWindowYaw();
         lastOutcome = Outcome.QUEUED;
         notePlacementAttempt(blockPos);
         if (reqItems != null && reqItems.length > 0 && reqItems[0] != null) InventoryUtils.markRecentlyUsed(reqItems[0]);
@@ -1099,7 +1102,7 @@ public class Print extends Module {
             ActionManager.INSTANCE.useProtocol = true;
             ActionManager.INSTANCE.protocolWanted = ctx.requiredState;
         }
-        ActionManager.INSTANCE.setLook(action.getPlayerLook());
+        ActionManager.INSTANCE.setLook(action.isAimAtClick() ? null : action.getPlayerLook());
         ActionManager.INSTANCE.setNeedWaitModifyLookFromAction(action.getNeedWaitModifyLook());
         boolean needWait = ActionManager.INSTANCE.sendQueue(player).needWaitModifyLook;
         // 原来用协议放完一个方块就结束本 tick 的扫描：协议不需要转头、每个放置包各自带着状态，没有理由限速，

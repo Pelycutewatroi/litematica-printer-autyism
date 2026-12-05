@@ -51,6 +51,59 @@ public class Action {
         return this;
     }
 
+    /** Cửa sổ yaw của facing (stairs): vanilla lấy hướng cardinal GẦN NHẤT, nên yaw trong ±44° quanh đây vẫn cho đúng facing */
+    protected Float aimWindowYaw = null;
+
+    /** Stairs: không ép yaw cardinal; chọn mặt đỡ + góc nhìn trúng điểm click, miễn yaw vẫn trong cửa sổ facing */
+    public Action setAimWindow(Direction facing) {
+        this.aimAtClick = true;
+        this.aimWindowYaw = new PlayerLook(facing).yaw();
+        return this;
+    }
+
+    public Float getAimWindowYaw() {
+        return aimWindowYaw;
+    }
+
+    public boolean isAimWindow() {
+        return aimWindowYaw != null;
+    }
+
+    /**
+     * Mặt đỡ mà từ vị trí mắt hiện tại Grim (RotationPlace / PositionPlace / FarPlace) chấp nhận:
+     * mắt nằm phía ngoài mặt được click, điểm click trong tầm, và góc nhìn để trúng điểm đó còn trong cửa sổ facing.
+     * Chọn mặt có độ lệch yaw nhỏ nhất (đệm an toàn). null = từ chỗ đứng này không đặt được, Print sẽ hoãn lớp đó.
+     */
+    public @Nullable Direction getFeasibleSide(ClientLevel world, BlockPos pos, LocalPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        Direction best = null;
+        float bestDiff = Float.MAX_VALUE;
+        for (Map.Entry<Direction, Vec3> e : getSides().entrySet()) {
+            Direction side = e.getKey();
+            BlockPos clicked = pos.relative(side);
+            BlockState state = world.getBlockState(clicked);
+            if (!(BlockUtils.canBeClicked(world, clicked) && !BlockUtils.isReplaceable(state))) continue;
+            Direction face = side.getOpposite();
+            Vec3 faceN = Vec3.atLowerCornerOf(BlockUtils.getVector(face));
+            // Điểm click: đúng công thức ActionManager.clickPoint()
+            Vec3 point = Vec3.atCenterOf(clicked).add(faceN.scale(0.5)).add(e.getValue().scale(0.5));
+            // PositionPlace: mắt phải nằm phía ngoài mặt được click
+            if (eye.subtract(Vec3.atCenterOf(clicked)).dot(faceN) <= 0.5) continue;
+            // FarPlace / BLOCK_INTERACTION_RANGE (4.5 an toàn cho survival)
+            if (eye.distanceTo(point) > 4.5) continue;
+            if (aimWindowYaw != null) {
+                double dx = point.x - eye.x, dz = point.z - eye.z;
+                float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                float diff = Math.abs(((yaw - aimWindowYaw) % 360 + 540) % 360 - 180);
+                if (diff > 44f) continue;
+                if (diff < bestDiff) { bestDiff = diff; best = side; }
+            } else {
+                return side;
+            }
+        }
+        return best;
+    }
+
     public Action setAimAtClick() {
         this.aimAtClick = true;
         return this;
