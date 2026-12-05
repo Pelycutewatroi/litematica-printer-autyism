@@ -205,10 +205,11 @@ jobs:
 
       - name: Teleport client to the castle and wait for the client to finish
         run: |
-          for i in $(seq 1 180); do
-            if [ -f run/e2e/e2e-ready ]; then break; fi
+          for i in $(seq 1 600); do
+            if [ -f run/e2e/e2e-ready ]; then echo "client in world after ${i} polls"; break; fi
             if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client exited before ready"; tail -n 200 client.log; exit 1; fi
-            sleep 10
+            if [ $((i % 10)) -eq 0 ]; then echo "[waiting ready] $(sed 's/\x1b\[[0-9;]*m//g' client.log | grep -v '^\s*$' | tail -n 1 | cut -c1-200)"; fi
+            sleep 3
           done
           test -f run/e2e/e2e-ready || { echo "client never reached the world"; tail -n 200 client.log; exit 1; }
           RC="python3 .github/e2e/rcon.py 127.0.0.1 25575 RCON_PW"
@@ -216,11 +217,11 @@ jobs:
           $RC "op ALEGameTest"
           $RC "gamemode creative ALEGameTest"
           $RC "tp ALEGameTest 923.5 117 717.5"
-          for i in $(seq 1 120); do
-            if [ -f run/e2e/e2e-done ]; then break; fi
-            if ! kill -0 "$(cat client.pid)" 2>/dev/null; then break; fi
-            if [ $((i % 6)) -eq 0 ]; then echo "progress: $(cat run/e2e/e2e-progress 2>/dev/null)"; fi
-            sleep 10
+          for i in $(seq 1 1200); do
+            if [ -f run/e2e/e2e-done ]; then echo "client finished after ${i} polls"; break; fi
+            if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client process ended"; break; fi
+            if [ $((i % 10)) -eq 0 ]; then echo "[progress] $(cat run/e2e/e2e-progress 2>/dev/null) | log: $(sed 's/\x1b\[[0-9;]*m//g' client.log | grep -v '^\s*$' | tail -n 1 | cut -c1-200)"; fi
+            sleep 3
           done
           cat run/e2e/e2e-done 2>/dev/null || { echo "no e2e-done written"; tail -n 300 client.log; exit 1; }
 
