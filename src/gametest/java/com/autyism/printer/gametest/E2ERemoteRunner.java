@@ -122,7 +122,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
         if (printTicks % 20 == 0) walkToward(mc);
         if (printTicks % CHECK_EVERY != 0) return;
         int bad = clientMismatches(mc);
-        GT.log("[e2e] tick " + printTicks + ": client-view mismatches " + bad);
+        GT.log("[e2e] tick " + printTicks + ": client-view mismatches " + bad + " clientPos=" + mc.player.position());
         write("e2e-progress", "state=2 tick=" + printTicks + " clientMismatches=" + bad);
         if (bad == 0 || printTicks >= BUDGET_TICKS) {
             GT.disableAll();
