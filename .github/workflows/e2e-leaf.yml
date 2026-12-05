@@ -216,12 +216,12 @@ jobs:
             if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client exited before ready"; tail -n 200 client.log; exit 1; fi
             if [ $((i % 10)) -eq 0 ]; then publish "waiting for client to reach the world"; fi
             if [ "$i" -eq 40 ] || [ "$i" -eq 200 ]; then
-              PIDJ=$(pgrep -f KnotClient | head -n 1)
+              PIDJ=$(jps -l 2>/dev/null | awk '/devlaunchinjector|KnotClient/{print $1; exit}')
               if [ -n "$PIDJ" ]; then
                 jcmd "$PIDJ" Thread.print > "jstack-$i.txt" 2>&1 || jstack "$PIDJ" > "jstack-$i.txt" 2>&1 || true
                 echo "thread dump $i written for pid $PIDJ"
               else
-                echo "no KnotClient java process at poll $i"; ps -eo pid,args | grep -i java | head -n 5
+                echo "no client JVM at poll $i"; jps -l 2>/dev/null | head -n 10
               fi
             fi
             sleep 3
