@@ -1,4 +1,4 @@
-package com.autyism.printer.mixin.mc;
+package com.autyism.printer.mixin.printer.mc;
 
 import com.autyism.printer.utils.PacketCounter;
 import net.minecraft.network.Connection;
