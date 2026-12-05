@@ -103,7 +103,9 @@ public final class E2ERemoteRunner implements ClientModInitializer {
             if (mc.player.position().distanceTo(STAND) < 40) {
                 GT.disableAll();
                 GT.configureCommon();
-                Configs.Core.WORK_RANGE.setDoubleValue(60.0D);
+                Configs.Core.WORK_RANGE.setDoubleValue(6.0D);
+                Configs.Placement.PLACE_BLOCKS_PER_TICK.setIntegerValue(2);
+                Configs.Placement.PLACE_INTERVAL.setIntegerValue(0);
                 Configs.Print.PLACE_IN_AIR.setBooleanValue(false);
                 Configs.Print.LAYERED_MODE.setBooleanValue(true);
                 GT.setSchematic(CastleGameTest.ORIGIN, CastleGameTest.MAX, CastleGameTest::expected);
@@ -116,6 +118,8 @@ public final class E2ERemoteRunner implements ClientModInitializer {
             return;
         }
         printTicks++;
+        // 打印范围是服务端的触及距离（约 6 格）：城堡 50 格高，要沿着没放对的方块走过去
+        if (printTicks % 20 == 0) walkToward(mc);
         if (printTicks % CHECK_EVERY != 0) return;
         int bad = clientMismatches(mc);
         GT.log("[e2e] tick " + printTicks + ": client-view mismatches " + bad);
@@ -127,6 +131,23 @@ public final class E2ERemoteRunner implements ClientModInitializer {
             state = 3;
             mc.stop();
         }
+    }
+
+    /** 走到离最近的没放对的方块上方（由 op 的 ALEGameTest 用 tp 命令移动，服务端认可） */
+    private static void walkToward(Minecraft mc) {
+        if (mc.player == null || mc.level == null || mc.player.connection == null) return;
+        BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
+        net.minecraft.world.phys.Vec3 me = mc.player.position();
+        for (BlockPos p : BlockPos.betweenClosed(CastleGameTest.ORIGIN, CastleGameTest.MAX)) {
+            if (mc.level.getBlockState(p) == CastleGameTest.expected(p.immutable())) continue;
+            double d = me.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(p));
+            if (d < bestD) { bestD = d; best = p.immutable(); }
+        }
+        if (best == null || bestD < 4.0 * 4.0) return;
+        String cmd = "tp " + mc.player.getGameProfile().name() + " " + (best.getX() + 0.5) + " " + (best.getY() + 2.0) + " " + (best.getZ() + 0.5);
+        mc.player.connection.sendCommand(cmd);
+        GT.log("[e2e] walk to " + best.toShortString());
     }
 
     private static int clientMismatches(Minecraft mc) {
