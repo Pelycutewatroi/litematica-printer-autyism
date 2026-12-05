@@ -242,6 +242,10 @@ public class ActionManager {
             if (placeBefore != null && placeBefore.canBeReplaced()) {
                 notePrediction(player, player.level().getBlockState(workPos) != placeBefore);
             }
+            if (placeBefore != null && workPos != null) {
+                // block dự đoán phía client: nếu server không xác nhận, GhostTracker sẽ hoàn tác
+                GhostTracker.record(workPos, placeBefore, player.level().getBlockState(workPos), tickNow());
+            }
             net.minecraft.world.item.ItemStack handAfter = player.getMainHandItem();
             boolean consumedLocally = hadItem
                     && (handAfter.isEmpty() ? countBefore == 1 : handAfter.is(usedItem) && handAfter.getCount() < countBefore);

@@ -65,6 +65,7 @@ public class MixinLocalPlayer extends AbstractClientPlayer {
             BreakUtils.INSTANCE.onTick();
         }
         ModuleManager.tick();
+        com.autyism.printer.printer.GhostTracker.tick(this.tickCount);
     }
 
     @Inject(method = "openTextEdit", at = @At("HEAD"), cancellable = true)

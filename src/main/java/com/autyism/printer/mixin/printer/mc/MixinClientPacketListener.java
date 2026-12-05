@@ -25,6 +25,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPacketListener.class)
 public abstract class MixinClientPacketListener {
+    @Inject(method = "handleBlockUpdate", at = @At("HEAD"))
+    private void litematica_printer$ghostConfirm(ClientboundBlockUpdatePacket packet, CallbackInfo ci) {
+        com.autyism.printer.printer.GhostTracker.onBlockUpdate(packet.getPos());
+    }
+
 
     @Inject(method = "handleSetHealth", at = @At("RETURN"))
     private void injectHealthUpdate(ClientboundSetHealthPacket packet, CallbackInfo ci) {
