@@ -85,8 +85,10 @@ jobs:
           echo "$OUT_PLUGINS"
           echo "$OUT_PLUGINS" | grep -q ViaVersion || { echo "ViaVersion not loaded"; exit 1; }
           echo "$OUT_PLUGINS" | grep -q ViaBackwards || { echo "ViaBackwards not loaded"; exit 1; }
-          $RC "setblock 0 -59 0 minecraft:stone" >/dev/null
-          RES="$($RC 'execute if block 0 -59 0 minecraft:stone')"
+          $RC "forceload add 0 0" >/dev/null
+          sleep 2
+          $RC "setblock 0 64 0 minecraft:stone" >/dev/null
+          RES="$($RC 'execute if block 0 64 0 minecraft:stone')"
           echo "$RES"
           echo "$RES" | grep -qi 'passed' || { echo "block check failed"; exit 1; }
           $RC stop || true
