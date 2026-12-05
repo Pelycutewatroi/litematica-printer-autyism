@@ -214,7 +214,7 @@ public class PlacementGuide {
                     Vec3 hit = half == Half.TOP ? new Vec3(0, 0.75, 0) : new Vec3(0, 0, 0);
                     for (Direction d : Direction.Plane.HORIZONTAL) sides.putIfAbsent(d, hit);
                 }
-                return new Action().setSides(sides).setLookDirection(facing);
+                return new Action().setSides(sides).setLookDirection(facing).setNeedWaitModifyLook();
             }
             case TRAPDOOR -> {
                 Half half = ctx.requiredState.getValue(TrapDoorBlock.HALF);
@@ -236,7 +236,8 @@ public class PlacementGuide {
                 sides.put(vertical, Vec3.ZERO);
                 return new Action()
                         .setSides(sides)
-                        .setLookDirection(facing.getOpposite());
+                        .setLookDirection(facing.getOpposite())
+                        .setNeedWaitModifyLook();
             }
             case STRIP_LOG -> {
                 Action action = new Action().setSides(ctx.requiredState.getValue(RotatedPillarBlock.AXIS));

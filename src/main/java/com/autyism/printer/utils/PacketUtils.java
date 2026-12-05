@@ -60,15 +60,22 @@ public class PacketUtils {
 
     private static Packet<?> getFixedPacket0(Packet<?> packet) {
         PlayerLook playerLook = ActionManager.INSTANCE.look;
-        if (!isMovePlayerPacket(packet) || playerLook == null) {
+        if (playerLook == null || !(packet instanceof ServerboundMovePlayerPacket move)) {
             return packet;
         }
         boolean onGround = ((ServerboundMovePlayerPacketAccessor) packet).getOnGround();
-        if (isRotPacket(packet)) {
+        if (move instanceof ServerboundMovePlayerPacket.Rot) {
             return new ServerboundMovePlayerPacket.Rot(playerLook.yaw(), playerLook.pitch(), onGround
                     //? if >=1.21.2
                     , ((ServerboundMovePlayerPacketAccessor) packet).getHorizontalCollision()
             );
+        }
+        // 只有真正带视角的包才需要换成假视角。Pos / StatusOnly 不带视角，服务端的头不会因为它们改变；
+        // 把它们改造成 PosRot 反而会：StatusOnly 没有坐标（构造时是 0,0,0）→ 变成“传送到原点”，
+        // Pos 每 tick 都带上打印机的假视角（包括抬头/低头）→ 走路、下落时被服务端拉回/纠正，
+        // 看起来就是相机上下猛跳、人动不了、跳下去像卡住一样慢慢掉。所以只改 Rot / PosRot。
+        if (!(move instanceof ServerboundMovePlayerPacket.PosRot)) {
+            return packet;
         }
         double x = ((ServerboundMovePlayerPacketAccessor) packet).getX();
         double y = ((ServerboundMovePlayerPacketAccessor) packet).getY();

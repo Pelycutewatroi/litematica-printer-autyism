@@ -2,11 +2,16 @@ package com.autyism.printer.gametest;
 
 import com.autyism.printer.config.Configs;
 import com.autyism.printer.enums.IterationOrderType;
+import com.autyism.printer.printer.ActionManager;
+import com.autyism.printer.printer.PlayerLook;
+import com.autyism.printer.utils.PacketUtils;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -69,9 +74,49 @@ public final class OrientedSupportGameTest implements FabricClientGameTest {
     }
 
     @Override
+    /**
+     * 打印机用假视角时只该改真正带视角的移动包（Rot / PosRot）。Pos（只报坐标）和 StatusOnly（只报落地状态）
+     * 必须原样发出去：以前它们也会被改造成 PosRot，StatusOnly 没有坐标（构造时 0,0,0）就变成“传送到原点”，
+     * 落地 / 起跳时服务端把玩家拉回去，表现为相机猛跳、人动不了、跳下去像卡住一样慢慢落。
+     */
+    private static void checkMovePacketRewrite() {
+        PlayerLook saved = ActionManager.INSTANCE.look;
+        try {
+            ActionManager.INSTANCE.look = new PlayerLook(90.0F, 20.0F);
+            ServerboundMovePlayerPacket pos = new ServerboundMovePlayerPacket.Pos(1.0D, 2.0D, 3.0D, true, false);
+            Packet<?> fixedPos = PacketUtils.getFixedPacket(pos);
+            if (fixedPos != pos) throw new AssertionError("Pos 被改写了: " + fixedPos.getClass());
+
+            ServerboundMovePlayerPacket status = new ServerboundMovePlayerPacket.StatusOnly(true, false);
+            if (PacketUtils.getFixedPacket(status) != status) throw new AssertionError("StatusOnly 被改写了");
+
+            ServerboundMovePlayerPacket rot = new ServerboundMovePlayerPacket.Rot(0.0F, 0.0F, true, false);
+            Packet<?> fixedRot = PacketUtils.getFixedPacket(rot);
+            if (!(fixedRot instanceof ServerboundMovePlayerPacket.Rot r)
+                    || Math.abs(r.getYRot(0.0F) - 90.0F) > 1.0E-3F
+                    || Math.abs(r.getXRot(0.0F) - 20.0F) > 1.0E-3F) {
+                throw new AssertionError("Rot 没有被换成假视角");
+            }
+
+            ServerboundMovePlayerPacket posRot = new ServerboundMovePlayerPacket.PosRot(1.0D, 2.0D, 3.0D, 0.0F, 0.0F, true, false);
+            Packet<?> fixedPosRot = PacketUtils.getFixedPacket(posRot);
+            if (!(fixedPosRot instanceof ServerboundMovePlayerPacket.PosRot pr)
+                    || Math.abs(pr.getX(0.0D) - 1.0D) > 1.0E-9D
+                    || Math.abs(pr.getY(0.0D) - 2.0D) > 1.0E-9D
+                    || Math.abs(pr.getZ(0.0D) - 3.0D) > 1.0E-9D
+                    || Math.abs(pr.getYRot(0.0F) - 90.0F) > 1.0E-3F) {
+                throw new AssertionError("PosRot 的坐标 / 假视角不对");
+            }
+        } finally {
+            ActionManager.INSTANCE.look = saved;
+        }
+    }
+
+    @Override
     public void runTest(ClientGameTestContext context) {
         GT.log("[oriented] runTest entered, ale.gt='" + System.getProperty("ale.gt") + "'");
         if (!GTFilter.enabled("oriented")) return;
+        checkMovePacketRewrite();
         List<String> failures = new ArrayList<>();
         try (TestSingleplayerContext sp = GT.newWorld(context)) {
             GT.randomTicksOff(sp);

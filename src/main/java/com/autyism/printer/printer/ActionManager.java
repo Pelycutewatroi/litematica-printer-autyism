@@ -231,7 +231,7 @@ public class ActionManager {
         } else if (!useShift && wasSneak) {
             setShift(player, true);
         }
-        clearQueue();
+        finishQueue();
         sentCount++;
         return this;
     }
@@ -290,7 +290,38 @@ public class ActionManager {
         PacketUtils.sendPacket(packet);
     }
 
+    /**
+     * 队列作废时（够不着了、被快捷键 / 容器打断）把服务端的视角改回玩家真实视角。以前只是把 look 清掉就不管了：
+     * 服务端最后收到的还是打印机的假视角（可能一直抬着头/低着头），之后玩家不转鼠标就不会再发视角包，
+     * 服务端（和其他玩家看到的头）就一直停在假视角上；有的服务器还会按这个视角做位置纠正，把相机猛地拉回去。
+     * 正常放完不走这里（见 finishQueue）：同一朝向的下一块要沿用服务端已经转好的头，不能又等一轮。
+     */
+    private void restoreRealLook() {
+        PlayerLook fake = this.look;
+        if (fake == null) return;
+        LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player == null) return;
+        float yaw = player.getYRot();
+        float pitch = player.getXRot();
+        if (Direction.fromYRot(yaw) == Direction.fromYRot(fake.yaw()) && Math.abs(pitch - fake.pitch()) < 0.01F) {
+            return;
+        }
+        // 先清掉 look：sendLookPacket 也会经过 getFixedPacket，否则又会被换回假视角
+        this.look = null;
+        PacketUtils.sendLookPacket(player, yaw, pitch);
+    }
+
     public void clearQueue() {
+        restoreRealLook();
+        resetQueue();
+    }
+
+    /** 动作已经发出去了：不要再发真实视角把服务端的头改回来，否则同一朝向的下一块又要重新等一轮转头确认 */
+    private void finishQueue() {
+        resetQueue();
+    }
+
+    private void resetQueue() {
         this.target = null;
         this.workPos = null;
         this.side = null;
