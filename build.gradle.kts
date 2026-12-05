@@ -164,6 +164,7 @@ if (providers.gradleProperty("aleGameTest").isPresent) {
                 programArgs("--width", "1280", "--height", "720", "--username", "ALEGameTest", "--quickPlayMultiplayer", "127.0.0.1:25565")
                 property("ale.e2e", "true")
                 property("ale.e2e.dir", rootProject.file("run/e2e").absolutePath)
+                property("ale.debuglook", "true")
             }
         }
     }
