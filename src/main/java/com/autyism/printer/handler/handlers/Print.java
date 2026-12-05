@@ -973,7 +973,10 @@ public class Print extends Module {
             lastOutcome = Outcome.WAITING;
             return;
         }
-        Direction side = action.isAimWindow() && !Configs.Print.PLACE_IN_AIR.getBooleanValue()
+        // Block không có hướng (gạch, slab...): cũng chọn mặt khả thi theo mắt và nhắm đúng điểm click,
+        // thay vì để server nhìn camera thật (camera hay không trúng mặt đỡ → không đặt)
+        boolean freeAim = !Configs.Print.PLACE_IN_AIR.getBooleanValue() && !(action instanceof ClickAction) && action.getPlayerLook() == null;
+        Direction side = (action.isAimWindow() || freeAim) && !Configs.Print.PLACE_IN_AIR.getBooleanValue()
                 ? action.getFeasibleSide(level, blockPos, player)
                 : action.getValidSide(level, blockPos);
         dbgNote(blockPos, side == null ? "noSide" : "side:" + side);
@@ -1066,7 +1069,7 @@ public class Print extends Module {
         Item usedItem = player.getMainHandItem().getItem();
         dbgQueued(blockPos, action.getClass().getName() + " side=" + side + " shift=" + useShift + " item=" + player.getMainHandItem().getItem() + " sides=" + action.getSides().get(side));
         action.queueAction(blockPos, side, useShift, player);
-        ActionManager.INSTANCE.aimAtClick = action.isAimAtClick();
+        ActionManager.INSTANCE.aimAtClick = action.isAimAtClick() || freeAim;
         ActionManager.INSTANCE.aimWindowYaw = action.getAimWindowYaw();
         lastOutcome = Outcome.QUEUED;
         notePlacementAttempt(blockPos);
