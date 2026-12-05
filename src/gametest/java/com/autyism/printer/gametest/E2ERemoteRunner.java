@@ -136,15 +136,18 @@ public final class E2ERemoteRunner implements ClientModInitializer {
     /** 走到离最近的没放对的方块上方（由 op 的 ALEGameTest 用 tp 命令移动，服务端认可） */
     private static void walkToward(Minecraft mc) {
         if (mc.player == null || mc.level == null || mc.player.connection == null) return;
+        // 逐层从下往上：先最低的没放对的层（下层有支撑才放得上），层内取最近的
         BlockPos best = null;
-        double bestD = Double.MAX_VALUE;
+        double bestKey = Double.MAX_VALUE;
         net.minecraft.world.phys.Vec3 me = mc.player.position();
         for (BlockPos p : BlockPos.betweenClosed(CastleGameTest.ORIGIN, CastleGameTest.MAX)) {
             if (mc.level.getBlockState(p) == CastleGameTest.expected(p.immutable())) continue;
             double d = me.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(p));
-            if (d < bestD) { bestD = d; best = p.immutable(); }
+            double key = (p.getY() - CastleGameTest.ORIGIN.getY()) * 1_000_000.0 + d;
+            if (key < bestKey) { bestKey = key; best = p.immutable(); }
         }
-        if (best == null || bestD < 4.0 * 4.0) return;
+        if (best == null) return;
+        if (me.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(best)) < 4.0 * 4.0) return;
         String cmd = "tp " + mc.player.getGameProfile().name() + " " + (best.getX() + 0.5) + " " + (best.getY() + 2.0) + " " + (best.getZ() + 0.5);
         mc.player.connection.sendCommand(cmd);
         GT.log("[e2e] walk to " + best.toShortString());
