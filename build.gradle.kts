@@ -152,3 +152,19 @@ if (providers.gradleProperty("aleGameTest").isPresent) {
         project.findProperty("jfr")?.let { (this as JavaExec).jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile") }
     }
 }
+
+// Remote-server E2E client (-PaleGameTest): joins the Leaf server started by CI (see .github/workflows/e2e-leaf.yml)
+if (providers.gradleProperty("aleGameTest").isPresent) {
+    loom {
+        runs {
+            create("E2EClient") {
+                client()
+                source(sourceSets.getByName("gametest"))
+                runDir("../../run/e2e")
+                programArgs("--width", "1280", "--height", "720", "--username", "ALEGameTest", "--quickPlayMultiplayer", "127.0.0.1:25565")
+                property("ale.e2e", "true")
+                property("ale.e2e.dir", rootProject.file("run/e2e").absolutePath)
+            }
+        }
+    }
+}

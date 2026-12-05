@@ -103,3 +103,146 @@ jobs:
           name: e2e-leaf-server-log
           path: server/server.log
           if-no-files-found: warn
+
+  e2e-castle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LEAF_URL: https://github.com/Winds-Studio/Leaf/releases/download/ver-26.3/leaf-26.3-39.jar
+      LEAF_SHA256: 97e9325e3e0ce0c81d476db4020d52ce7490a4bb1a8280940fa0ac0c1ce0bbe2
+      VIA_URL: https://hangarcdn.papermc.io/plugins/ViaVersion/ViaVersion/versions/5.12.3/PAPER/ViaVersion-5.12.3.jar
+      VIA_SHA256: 8dec6b62c7ec4f355e59175fc8eaeb825719ae8d308723617097dcaab7073531
+      VIABACK_URL: https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.12.3/PAPER/ViaBackwards-5.12.3.jar
+      VIABACK_SHA256: 81a1ef49567f76ba4ad43f7489080bc580e3fcf3d9601b7e852820ed4b6cecc7
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (mod toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          java-package: jdk
+
+      - name: Set up JDK 25 (Leaf and Gradle; last, so JAVA_HOME = 25)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Point Gradle at the JDK 21 toolchain
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.java.installations.paths=${JAVA_HOME_21_X64}" >> ~/.gradle/gradle.properties
+
+      - name: Install Xvfb
+        run: sudo apt-get update -y && sudo apt-get install -y xvfb libgl1 libopenal1
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Download Leaf 26.3 and Via plugins, verify SHA-256
+        run: |
+          mkdir -p server/plugins
+          curl -fsSL -o server/leaf.jar "$LEAF_URL"
+          curl -fsSL -o server/plugins/ViaVersion.jar "$VIA_URL"
+          curl -fsSL -o server/plugins/ViaBackwards.jar "$VIABACK_URL"
+          echo "$LEAF_SHA256  server/leaf.jar" | sha256sum -c -
+          echo "$VIA_SHA256  server/plugins/ViaVersion.jar" | sha256sum -c -
+          echo "$VIABACK_SHA256  server/plugins/ViaBackwards.jar" | sha256sum -c -
+
+      - name: Write server config (offline, RCON, flat creative world)
+        run: |
+          cd server
+          echo "eula=true" > eula.txt
+          RCON_PW="$(openssl rand -hex 16)"
+          echo "::add-mask::$RCON_PW"
+          echo "RCON_PW=$RCON_PW" >> "$GITHUB_ENV"
+          cat > server.properties <<PROPS
+          online-mode=false
+          enforce-secure-profile=false
+          server-port=25565
+          enable-rcon=true
+          rcon.port=25575
+          rcon.password=$RCON_PW
+          level-type=minecraft:flat
+          gamemode=creative
+          difficulty=peaceful
+          spawn-protection=0
+          view-distance=10
+          simulation-distance=10
+          motd=ale-e2e-castle
+          PROPS
+
+      - name: Bootstrap and start Leaf
+        run: |
+          cd server
+          timeout 240 java -Xms1G -Xmx2G -jar leaf.jar nogui > bootstrap.log 2>&1 || true
+          test -f config/leaf-loader.yml || { echo "leaf-loader.yml not created"; tail -n 100 bootstrap.log; exit 1; }
+          nohup java -Xms2G -Xmx3G -jar leaf.jar nogui > server.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 120); do
+            if grep -q 'Done (' server.log; then echo "server ready after ${i}x5s"; break; fi
+            if ! kill -0 "$PID" 2>/dev/null; then echo "leaf exited early"; tail -n 200 server.log; exit 1; fi
+            sleep 5
+          done
+          grep -q 'Done (' server.log || { tail -n 200 server.log; exit 1; }
+
+      - name: Prepare castle arena on the server (grass floor at y=63, air above)
+        run: |
+          python3 - <<'PY'
+          cmds = ["forceload add 880 680 960 745", "fill 896 63 696 950 63 737 minecraft:grass_block"]
+          cmds += [f"fill 896 {y} 696 950 {y} 737 minecraft:air" for y in range(64, 118)]
+          open('arena_cmds.txt', 'w').write('\n'.join(cmds) + '\n')
+          PY
+          python3 .github/e2e/run_cmds.py 127.0.0.1 25575 RCON_PW arena_cmds.txt
+
+      - name: Start E2E client in background (joins the server via quickPlay)
+        run: |
+          nohup xvfb-run -a ./gradlew :1.21.11:runE2EClient -PaleGameTest --no-daemon --stacktrace > client.log 2>&1 &
+          echo $! > client.pid
+          echo "client pid $(cat client.pid)"
+
+      - name: Teleport client to the castle and wait for the client to finish
+        run: |
+          for i in $(seq 1 180); do
+            if [ -f run/e2e/e2e-ready ]; then break; fi
+            if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client exited before ready"; tail -n 200 client.log; exit 1; fi
+            sleep 10
+          done
+          test -f run/e2e/e2e-ready || { echo "client never reached the world"; tail -n 200 client.log; exit 1; }
+          RC="python3 .github/e2e/rcon.py 127.0.0.1 25575 RCON_PW"
+          export RCON_PW
+          $RC "op ALEGameTest"
+          $RC "gamemode creative ALEGameTest"
+          $RC "tp ALEGameTest 923.5 117 717.5"
+          for i in $(seq 1 300); do
+            if [ -f run/e2e/e2e-done ]; then break; fi
+            if ! kill -0 "$(cat client.pid)" 2>/dev/null; then break; fi
+            sleep 10
+          done
+          cat run/e2e/e2e-done 2>/dev/null || { echo "no e2e-done written"; tail -n 300 client.log; exit 1; }
+
+      - name: Verify every castle block on the SERVER (RCON execute if block)
+        run: |
+          export RCON_PW
+          python3 .github/e2e/verify_castle.py 127.0.0.1 25575 RCON_PW src/gametest/resources/castle_schematic.txt
+
+      - name: Stop server
+        if: always()
+        run: python3 .github/e2e/rcon.py 127.0.0.1 25575 RCON_PW stop || true
+
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p e2e-out
+          cp server/server.log e2e-out/ 2>/dev/null || true
+          cp client.log e2e-out/ 2>/dev/null || true
+          cp -r run/e2e e2e-out/client-e2e 2>/dev/null || true
+          ls -la e2e-out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-castle-logs
+          path: e2e-out/
+          if-no-files-found: warn

@@ -30,20 +30,20 @@ import java.util.Map;
  */
 @SuppressWarnings({"UnstableApiUsage", "unchecked", "rawtypes"})
 public final class CastleGameTest implements FabricClientGameTest {
-    private static final int SX = 47, SY = 50, SZ = 34;
-    private static final BlockPos ORIGIN = new BlockPos(900, 64, 700);
-    private static final BlockPos MAX = ORIGIN.offset(SX - 1, SY - 1, SZ - 1);
+    static final int SX = 47, SY = 50, SZ = 34;
+    static final BlockPos ORIGIN = new BlockPos(900, 64, 700);
+    static final BlockPos MAX = ORIGIN.offset(SX - 1, SY - 1, SZ - 1);
     private static final int TICKS = 6000;
     private static final int CHECK_EVERY = 20;
 
-    private static BlockState[] want;   // 体积索引 x + z*SX + y*SX*SZ -> 期望状态（空气也写明）
+    static BlockState[] want;   // 体积索引 x + z*SX + y*SX*SZ -> 期望状态（空气也写明）
     private static int nonAir;
 
     private static int index(int x, int y, int z) {
         return x + z * SX + y * SX * SZ;
     }
 
-    private static BlockState expected(BlockPos p) {
+    static BlockState expected(BlockPos p) {
         int x = p.getX() - ORIGIN.getX(), y = p.getY() - ORIGIN.getY(), z = p.getZ() - ORIGIN.getZ();
         if (x < 0 || y < 0 || z < 0 || x >= SX || y >= SY || z >= SZ) return Blocks.AIR.defaultBlockState();
         return want[index(x, y, z)];
@@ -54,7 +54,7 @@ public final class CastleGameTest implements FabricClientGameTest {
         return opt.isPresent() ? s.setValue(p, (Comparable) opt.get()) : s;
     }
 
-    private static void load() throws IOException {
+    static void load() throws IOException {
         Map<String, Block> blocks = new HashMap<>();
         for (Block b : BuiltInRegistries.BLOCK) blocks.put(BuiltInRegistries.BLOCK.getKey(b).toString(), b);
         List<String> lines;

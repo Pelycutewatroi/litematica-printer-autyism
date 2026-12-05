@@ -6,7 +6,8 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.autyism.printer.gametest.LegacyGameTestRunner"
+      "com.autyism.printer.gametest.LegacyGameTestRunner",
+      "com.autyism.printer.gametest.E2ERemoteRunner"
     ],
     "fabric-client-gametest": [
       "com.autyism.printer.gametest.PrinterFixGameTest",
