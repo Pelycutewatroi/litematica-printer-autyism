@@ -210,7 +210,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git push -f origin HEAD:refs/heads/e2e-live >/dev/null 2>&1 || echo "could not create e2e-live"
-          publish() { { echo "[$(date -u +%H:%M:%S)] $1"; cat run/e2e/e2e-progress 2>/dev/null; sed 's/\x1b\[[0-9;]*m//g' client.log 2>/dev/null | grep -v '^\s*$' | tail -n 40; } | python3 .github/e2e/publish_progress.py; }
+          publish() { { echo "[$(date -u +%H:%M:%S)] $1"; cat run/e2e/e2e-progress 2>/dev/null; cat jstack-*.txt 2>/dev/null; sed 's/\x1b\[[0-9;]*m//g' client.log 2>/dev/null | grep -v '^\s*$' | tail -n 40; } | python3 .github/e2e/publish_progress.py; }
           for i in $(seq 1 600); do
             if [ -f run/e2e/e2e-ready ]; then echo "client in world after ${i} polls"; break; fi
             if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client exited before ready"; tail -n 200 client.log; exit 1; fi
