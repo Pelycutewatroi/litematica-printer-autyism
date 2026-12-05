@@ -1,2 +1,2 @@
-[14:47:25] printing
-state=2 tick=1800 clientMismatches=5891
+[14:47:56] printing
+state=2 tick=2400 clientMismatches=5894
