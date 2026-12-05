@@ -164,10 +164,25 @@ public class InventoryUtils {
         return setPickedItemToHand(slotNum, stack, mc);
     }
 
+    /**
+     * 每 tick 最多发一次热键栏切换包（SetCarriedItem）。E2E 复现：打印机在一个 tick 内来回切两格，
+     * 每秒几百个包，服务端报 "You are sending too many packets!" 并踢出客户端。超出预算就等下一 tick 再放。
+     */
+    private static long carriedSentGameTime = Long.MIN_VALUE;
+
+    private static boolean carriedBudgetLeft() {
+        return client.level == null || client.level.getGameTime() != carriedSentGameTime;
+    }
+
+    private static void noteCarriedSent() {
+        if (client.level != null) carriedSentGameTime = client.level.getGameTime();
+    }
+
     public static void setHotbarSlot(int slot, Inventory inventory) {
         boolean usePacket = Configs.Placement.PRINT_USE_PACKET.getBooleanValue();
         if (usePacket) {
             client.getConnection().send(new ServerboundSetCarriedItemPacket(slot));
+            noteCarriedSent();
         }
         setSelectedSlot(inventory, slot);
     }
@@ -522,6 +537,7 @@ public class InventoryUtils {
                     // 手上这一组可能已经用完了（服务端还没算到的几次）：快捷栏里还有一组同样的就切过去，不用停下来等
                     int other = usableHotbarStack(player, inventory, items);
                     if (other != -1) {
+                        if (!carriedBudgetLeft()) return ItemSwitchResult.WAITING;
                         setHotbarSlot(other, inventory);
                         return ItemSwitchResult.READY;
                     }
@@ -548,6 +564,7 @@ public class InventoryUtils {
             ItemStack itemStack = inventory.getItem(slot);
             orderlyStoreItem = itemStack.copy();
             if (Inventory.isHotbarSlot(slot)) {
+                if (!carriedBudgetLeft()) return ItemSwitchResult.WAITING;
                 setHotbarSlot(slot, inventory);
                 if (!player.getMainHandItem().is(item) || !passesFilter(player.getMainHandItem())) return ItemSwitchResult.UNAVAILABLE;
                 if (stackMayBeUsedUp(player, player.getMainHandItem())) {
