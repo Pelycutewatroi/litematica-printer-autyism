@@ -147,8 +147,9 @@ public final class E2ERemoteRunner implements ClientModInitializer {
             if (key < bestKey) { bestKey = key; best = p.immutable(); }
         }
         if (best == null) return;
-        if (me.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(best)) < 4.0 * 4.0) return;
-        String cmd = "tp " + mc.player.getGameProfile().name() + " " + (best.getX() + 0.5) + " " + (best.getY() + 2.0) + " " + (best.getZ() + 0.5);
+        if (me.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(best)) < 2.5 * 2.5) return;
+        // 站在目标块上方一格、贴近目标：服务端按方块中心量距离（约 5.5 格内才放）
+        String cmd = "tp " + mc.player.getGameProfile().name() + " " + (best.getX() + 0.5) + " " + (best.getY() + 1.0) + " " + (best.getZ() + 0.5);
         mc.player.connection.sendCommand(cmd);
         GT.log("[e2e] walk to " + best.toShortString());
     }
