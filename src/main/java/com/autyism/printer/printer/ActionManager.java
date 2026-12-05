@@ -141,10 +141,22 @@ public class ActionManager {
                     + " workPos=" + workPos + " tick=" + player.tickCount);
         }
 
-        // 不再等服务端确认头部朝向再放：服务端处理移动包时（handleMovePlayer）会立刻把玩家转到包里的视角
-        // （absMoveTo(x, y, z, yaw, pitch)），而移动包和放置包是按顺序处理的，所以在上面发完视角包后紧接着放置，
-        // 服务端放下时用的就是新朝向。以前在这里等确认：服务端不确认（或确认很慢）时会卡最多 40 tick 不放置，
-        // 而且等待期间假视角一直挂着，玩家自己的移动包也被改成假视角，多人游戏里会“往前走立刻被拉回原位 / 对着方块放不下”。
+        if (!useProtocol && actionRequiresWaitModifyLook && look != null) {
+            Direction lookDirection = BlockUtils.orderedByNearest(look.yaw(), look.pitch())[0];
+            // 水平朝向：等服务端确认头已经转过去（见 serverHeadDir 的说明）；连续放同朝向的方块不用再等
+            if (lookDirection.getAxis().isHorizontal() && !headReady(lookDirection)) {
+                if (!headMarkerSent) {
+                    sendHeadMarker(player); // 在上面的视角包之后发，服务端按顺序处理
+                    headMarkerSent = true;
+                    headWaitStart = tickNow();
+                }
+                if (tickNow() - headWaitStart <= HEAD_WAIT_TIMEOUT_TICKS && tickNow() >= headWaitStart) {
+                    if (TickTrace.ENABLED) TickTrace.detail("head-wait " + lookDirection + " for " + (tickNow() - headWaitStart) + " ticks at " + target.toShortString());
+                    needWaitModifyLook = true;
+                    return this;
+                }
+            }
+        }
         needWaitModifyLook = false;
 
         Vec3 hitVec;
