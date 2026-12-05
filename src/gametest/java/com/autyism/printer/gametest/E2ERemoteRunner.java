@@ -41,8 +41,43 @@ public final class E2ERemoteRunner implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
+    private static final String ADDRESS = "127.0.0.1:25565";
+    private int connectCooldown = 0;
+    private int connectAttempts = 0;
+
+    /**
+     * quickPlay 不可靠：CI 上第一次启动先弹无障碍引导界面（AccessibilityOnboardingScreen），quickPlay 被它挡住，
+     * 客户端一直停在标题界面渲染（见 CI 的 jstack：渲染线程一直在画 blur）。这里自己切到标题界面再直连服务器，
+     * 和 MachineGameTest / ServuxProtocolGameTest 用的是同一个 ConnectScreen.startConnecting 签名。
+     */
+    private void connectIfNeeded(Minecraft mc) {
+        if (connectCooldown > 0) { connectCooldown--; return; }
+        if (mc.screen instanceof net.minecraft.client.gui.screens.AccessibilityOnboardingScreen) {
+            mc.setScreen(new net.minecraft.client.gui.screens.TitleScreen(true));
+            connectCooldown = 20;
+            return;
+        }
+        if (mc.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen) {
+            mc.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+            connectCooldown = 100;
+            return;
+        }
+        if (mc.screen instanceof net.minecraft.client.gui.screens.TitleScreen && mc.getOverlay() == null && connectAttempts < 20) {
+            connectAttempts++;
+            connectCooldown = 100;
+            GT.log("[e2e] connect attempt " + connectAttempts + " to " + ADDRESS);
+            net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new net.minecraft.client.gui.screens.TitleScreen(), mc,
+                    net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(ADDRESS),
+                    new net.minecraft.client.multiplayer.ServerData("e2e", ADDRESS, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null);
+        }
+    }
+
     private void tick(Minecraft mc) {
         if (state == 3) return;
+        if (state == 0 && (mc.player == null || mc.level == null)) {
+            connectIfNeeded(mc);
+            return;
+        }
         if (state == 0) {
             if (mc.player == null || mc.level == null) return;
             try {
