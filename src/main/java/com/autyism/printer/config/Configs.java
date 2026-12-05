@@ -207,8 +207,9 @@ public class Configs extends ConfigBuilders implements IConfigHandler {
                 .build();
 
         // 核心 - 工作间隔
+        // 默认 2：默认 1 时打印机每刻都发包（look + use + 等），E2E 在 Leaf 上复现 "You are sending too many packets!" 被踢。
         public static final ConfigInteger PLACE_INTERVAL = integerValue("placeInterval")
-                .defaultValue(1)
+                .defaultValue(2)
                 .range(0, 20)
                 .build();
 
