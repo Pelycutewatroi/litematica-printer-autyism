@@ -47,6 +47,8 @@ jobs:
           echo "RCON_PW=$RCON_PW" >> "$GITHUB_ENV"
           cat > server.properties <<PROPS
           online-mode=false
+          white-list=false
+          enforce-whitelist=false
           enforce-secure-profile=false
           server-port=25565
           enable-rcon=true
@@ -161,6 +163,8 @@ jobs:
           echo "RCON_PW=$RCON_PW" >> "$GITHUB_ENV"
           cat > server.properties <<PROPS
           online-mode=false
+          white-list=false
+          enforce-whitelist=false
           enforce-secure-profile=false
           server-port=25565
           enable-rcon=true
