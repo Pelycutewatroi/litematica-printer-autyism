@@ -215,6 +215,15 @@ jobs:
             if [ -f run/e2e/e2e-ready ]; then echo "client in world after ${i} polls"; break; fi
             if ! kill -0 "$(cat client.pid)" 2>/dev/null; then echo "client exited before ready"; tail -n 200 client.log; exit 1; fi
             if [ $((i % 10)) -eq 0 ]; then publish "waiting for client to reach the world"; fi
+            if [ "$i" -eq 40 ] || [ "$i" -eq 200 ]; then
+              PIDJ=$(pgrep -f KnotClient | head -n 1)
+              if [ -n "$PIDJ" ]; then
+                jcmd "$PIDJ" Thread.print > "jstack-$i.txt" 2>&1 || jstack "$PIDJ" > "jstack-$i.txt" 2>&1 || true
+                echo "thread dump $i written for pid $PIDJ"
+              else
+                echo "no KnotClient java process at poll $i"; ps -eo pid,args | grep -i java | head -n 5
+              fi
+            fi
             sleep 3
           done
           test -f run/e2e/e2e-ready || { echo "client never reached the world"; tail -n 200 client.log; exit 1; }
@@ -246,6 +255,7 @@ jobs:
           mkdir -p e2e-out
           cp server/server.log e2e-out/ 2>/dev/null || true
           cp client.log e2e-out/ 2>/dev/null || true
+          cp jstack-*.txt e2e-out/ 2>/dev/null || true
           cp -r run/e2e e2e-out/client-e2e 2>/dev/null || true
           ls -la e2e-out
 
