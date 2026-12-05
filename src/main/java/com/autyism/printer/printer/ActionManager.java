@@ -112,6 +112,7 @@ public class ActionManager {
         this.side = side;
         this.hitModifier = hitModifier;
         this.useShift = useShift;
+        this.aimAtClick = false;
     }
 
     public ActionManager sendQueue(LocalPlayer player) {
@@ -141,6 +142,15 @@ public class ActionManager {
         if (useProtocol && protocolWanted != null && look != null && ServerProtocol.headDependent(protocolWanted.getBlock())) {
             Direction need = BlockUtils.orderedByNearest(look.yaw(), look.pitch())[0];
             protocolProbe = need.getAxis().isHorizontal() && serverHeadDir != need;
+        }
+        // 瞄准点击点（台阶等）：走路时转视角会让服务端按假视角推算移动，回弹就是这么来的，所以只在站稳时做，走路时等待
+        if (look == null && aimAtClick) {
+            if (isMovingHorizontally(player)) {
+                needWaitModifyLook = true;
+                return this;
+            }
+            look = aimLookAt(player, clickPoint());
+            aimedThisUse = true;
         }
         if (look != null) {
             // 同一个假视角每刻重发是纯冗余包（服务端头部已经是它），只在变化时发。E2E 复现：每 tick 重复发导致 "You are sending too many packets!" 踢人。
@@ -176,17 +186,7 @@ public class ActionManager {
         }
         needWaitModifyLook = false;
 
-        Vec3 hitVec;
-        if (!useProtocol) {
-            Vec3 targetCenter = Vec3.atCenterOf(target);
-            Vec3 sideOffset = Vec3.atLowerCornerOf(BlockUtils.getVector(side)).scale(0.5);
-            // hitModifier 是世界坐标系下的偏移（只有门的门轴用到了水平分量，其余都是竖直分量）。
-            // 原来这里按 (朝向角度+90) 去 yRot，但 yRot 的参数是弧度，结果是一个毫无意义的随机旋转，门轴因此会放反
-            Vec3 rotatedHitModifier = hitModifier.scale(0.5);
-            hitVec = targetCenter.add(sideOffset).add(rotatedHitModifier);
-        } else {
-            hitVec = hitModifier;
-        }
+        Vec3 hitVec = clickPoint();
         boolean wasSneak = player.isShiftKeyDown();
         if (useShift && !wasSneak) {
             setShift(player, true);
@@ -248,6 +248,13 @@ public class ActionManager {
             setShift(player, false);
         } else if (!useShift && wasSneak) {
             setShift(player, true);
+        }
+        if (aimedThisUse) {
+            aimedThisUse = false;
+            look = null;
+            fakeLookOutstanding = false;
+            lastSentFakeLook = null;
+            PacketUtils.sendLookPacket(player, player.getYRot(), player.getXRot());
         }
         finishQueue();
         sentCount++;
@@ -338,7 +345,37 @@ public class ActionManager {
     private int usePacketsTick = -1;
     private int usePacketsThisTick;
     private PlayerLook lastSentFakeLook;
+    /** Print 设置：本次动作是否需要把视角临时转到点击点（见 Action.setAimAtClick） */
+    public boolean aimAtClick;
+    /** 本次 sendQueue 是否临时换了视角：发出后要立刻换回真实视角 */
+    private boolean aimedThisUse;
     private int lastFakeLookTick;
+
+    /** 点击点：原版 BlockHitResult 用的那一个点（门轴、台阶半高都由它决定，瞄准和放置必须一致） */
+    private Vec3 clickPoint() {
+        if (useProtocol) return hitModifier;
+        Vec3 targetCenter = Vec3.atCenterOf(target);
+        Vec3 sideOffset = Vec3.atLowerCornerOf(BlockUtils.getVector(side)).scale(0.5);
+        // hitModifier 是世界坐标系下的偏移（只有门的门轴用到了水平分量，其余都是竖直分量）。
+        // 原来这里按 (朝向角度+90) 去 yRot，但 yRot 的参数是弧度，结果是一个毫无意义的随机旋转，门轴因此会放反
+        Vec3 rotatedHitModifier = hitModifier.scale(0.5);
+        return targetCenter.add(sideOffset).add(rotatedHitModifier);
+    }
+
+    private static boolean isMovingHorizontally(LocalPlayer player) {
+        Vec3 v = player.getDeltaMovement();
+        return v.x * v.x + v.z * v.z > 1.0E-4;
+    }
+
+    /** 从眼睛看向 point 需要的 yaw/pitch（Minecraft 约定：yaw=0 朝南，x=-sin(yaw)cos(pitch)，z=cos(yaw)cos(pitch)，y=-sin(pitch)） */
+    private static PlayerLook aimLookAt(LocalPlayer player, Vec3 point) {
+        Vec3 eye = player.getEyePosition();
+        double dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
+        return new PlayerLook(yaw, pitch);
+    }
 
     public void restoreIfIdle(LocalPlayer player) {
         if (!fakeLookOutstanding || target != null || look != null) return;

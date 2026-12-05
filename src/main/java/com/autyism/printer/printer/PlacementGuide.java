@@ -194,7 +194,7 @@ public class PlacementGuide {
             }
             case SLAB -> {
                 Map<Direction, Vec3> slabSides = BlockUtils.getSlabSides(ctx.level, ctx.blockPos, ctx.requiredState.getValue(SlabBlock.TYPE));
-                return new Action().setSides(slabSides);
+                return new Action().setSides(slabSides).setAimAtClick();
             }
             case STAIR -> {
                 Direction facing = ctx.requiredState.getValue(StairBlock.FACING);

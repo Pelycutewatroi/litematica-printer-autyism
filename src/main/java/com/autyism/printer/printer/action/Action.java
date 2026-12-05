@@ -25,6 +25,8 @@ public class Action {
     @Nullable
     @Getter
     protected PlayerLook playerLook = null;
+    /** 朝向不影响方块状态、只由点击位置决定结果（台阶半高 / 面）：发放置前把视角临时转到点击点上，Grim 的 RotationPlace 才会放行 */
+    protected boolean aimAtClick = false;
 
     @Nullable
     protected Item[] clickItems; // null == 空手
@@ -47,6 +49,15 @@ public class Action {
     public Action setLookRotation(int lookRotation) {
         this.playerLook = new PlayerLook(lookRotation);
         return this;
+    }
+
+    public Action setAimAtClick() {
+        this.aimAtClick = true;
+        return this;
+    }
+
+    public boolean isAimAtClick() {
+        return aimAtClick;
     }
 
     public Action setLookDirection(Direction lookDirection) {

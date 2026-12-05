@@ -1064,6 +1064,7 @@ public class Print extends Module {
         Item usedItem = player.getMainHandItem().getItem();
         dbgQueued(blockPos, action.getClass().getName() + " side=" + side + " shift=" + useShift + " item=" + player.getMainHandItem().getItem() + " sides=" + action.getSides().get(side));
         action.queueAction(blockPos, side, useShift, player);
+        ActionManager.INSTANCE.aimAtClick = action.isAimAtClick();
         lastOutcome = Outcome.QUEUED;
         notePlacementAttempt(blockPos);
         if (reqItems != null && reqItems.length > 0 && reqItems[0] != null) InventoryUtils.markRecentlyUsed(reqItems[0]);
