@@ -33,6 +33,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         if (!ENABLED) return;
+        System.setProperty("ale.packetcount", "true");
         try {
             Files.createDirectories(DIR);
         } catch (IOException e) {
@@ -74,6 +75,7 @@ public final class E2ERemoteRunner implements ClientModInitializer {
 
     private void tick(Minecraft mc) {
         if (state == 3) return;
+        com.autyism.printer.utils.PacketCounter.flush(mc.level == null ? -1 : mc.level.getGameTime(), DIR.resolve("packets.log"));
         if (state == 0 && (mc.player == null || mc.level == null)) {
             connectIfNeeded(mc);
             return;
