@@ -155,8 +155,16 @@ public final class E2ERemoteRunner implements ClientModInitializer {
 
     private static int clientMismatches(Minecraft mc) {
         int bad = 0;
+        int shown = 0;
         for (BlockPos p : BlockPos.betweenClosed(CastleGameTest.ORIGIN, CastleGameTest.MAX)) {
-            if (mc.level.getBlockState(p) != CastleGameTest.expected(p.immutable())) bad++;
+            net.minecraft.world.level.block.state.BlockState want = CastleGameTest.expected(p.immutable());
+            if (mc.level.getBlockState(p) != want) {
+                bad++;
+                if (shown < 15 && (p.getY() - CastleGameTest.ORIGIN.getY()) <= 1) {
+                    shown++;
+                    GT.log("[e2e] wrong " + p.toShortString() + " have=" + mc.level.getBlockState(p) + " want=" + want);
+                }
+            }
         }
         return bad;
     }
