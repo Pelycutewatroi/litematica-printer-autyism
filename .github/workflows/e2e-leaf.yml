@@ -64,10 +64,14 @@ jobs:
       - name: Start Leaf and wait until ready
         run: |
           cd server
+          # Leaf (QuantumLeaper) writes config/leaf-loader.yml on the first start and exits; start once to bootstrap it
+          timeout 240 java -Xms1G -Xmx2G -jar leaf.jar nogui > bootstrap.log 2>&1 || true
+          test -f config/leaf-loader.yml || { echo "leaf-loader.yml not created"; tail -n 100 bootstrap.log; exit 1; }
           nohup java -Xms2G -Xmx3G -jar leaf.jar nogui > server.log 2>&1 &
+          PID=$!
           for i in $(seq 1 120); do
             if grep -q 'Done (' server.log; then echo "server ready after ${i}x5s"; break; fi
-            if grep -q 'Stopping server\|Crash' server.log; then cat server.log; exit 1; fi
+            if ! kill -0 "$PID" 2>/dev/null; then echo "leaf exited early"; tail -n 200 server.log; exit 1; fi
             sleep 5
           done
           grep -q 'Done (' server.log || { tail -n 200 server.log; exit 1; }
