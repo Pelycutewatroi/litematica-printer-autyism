@@ -198,6 +198,7 @@ jobs:
 
       - name: Start E2E client in background (joins the server via quickPlay)
         run: |
+          chmod +x gradlew
           nohup xvfb-run -a ./gradlew :1.21.11:runE2EClient -PaleGameTest --no-daemon --stacktrace > client.log 2>&1 &
           echo $! > client.pid
           echo "client pid $(cat client.pid)"
