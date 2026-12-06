@@ -160,7 +160,9 @@ public class ActionManager {
             protocolProbe = need.getAxis().isHorizontal() && serverHeadDir != need;
         }
         // 瞄准点击点（台阶等）：走路时转视角会让服务端按假视角推算移动，回弹就是这么来的，所以只在站稳时做，走路时等待
-        if (look == null && aimAtClick) {
+        // fix13: góc aim của mỗi lần đặt phải nhắm đúng điểm click của chính lần đó. Trước đây chỉ tính khi look == null,
+        // nên góc còn giữ từ lần đặt trước (aimHold) bị dùng lại cho ô khác → gói USE chỉ về ô khác, server từ chối, kéo người chơi về.
+        if (aimAtClick) {
             if (isMovingHorizontally(player)) {
                 needWaitModifyLook = true;
                 return this;
