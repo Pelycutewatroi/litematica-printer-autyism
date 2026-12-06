@@ -245,6 +245,15 @@ public class ActionManager {
             boolean hadItem = !handBefore.isEmpty();
             usePacketsThisTick++;
             long sendStart = TickTrace.ENABLED ? System.nanoTime() : 0;
+            // fix12: vanilla dự đoán hướng khối (cầu thang, lò, ...) theo yRot của client, còn server lấy từ gói di chuyển
+            // (góc aim). Đặt yRot = aim trong đúng lúc đặt để dự đoán khớp server, rồi khôi phục ngay.
+            float syncYaw = player.getYRot();
+            float syncPitch = player.getXRot();
+            if (look != null) {
+                player.setYRot(look.yaw());
+                player.setXRot(look.pitch());
+            }
+            try {
             if (exactRail != null && workPos != null) {
                 // 服务端也有 ALE：这节铁轨直接放成投影里的形状（见 AleRails）
                 MultiPlayerGameModeExtension gm = gameModeExtension;
@@ -252,6 +261,10 @@ public class ActionManager {
                         () -> gm.litematica_printer$useItemOn(localPrediction, InteractionHand.MAIN_HAND, blockHitResult));
             } else {
                 gameModeExtension.litematica_printer$useItemOn(localPrediction, InteractionHand.MAIN_HAND, blockHitResult);
+            }
+            } finally {
+                player.setYRot(syncYaw);
+                player.setXRot(syncPitch);
             }
             if (TickTrace.ENABLED) {
                 TickTrace.sendNanos += System.nanoTime() - sendStart;
