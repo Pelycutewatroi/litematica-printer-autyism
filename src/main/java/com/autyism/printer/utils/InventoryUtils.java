@@ -78,6 +78,8 @@ public class InventoryUtils {
     /** 快捷栏每一格最近一次被打印机用来放东西（或者刚换进物品）的先后，数大的是最近的 */
     private static final long[] HOTBAR_LAST_USE = new long[9];
     private static long hotbarUseCounter;
+    /** 最近一次从背包换进快捷栏的游戏 tick（-1 = 没有），见 inventorySwapSettling */
+    private static int lastInventorySwapTick = -1;
 
     /** 打印机刚用快捷栏第 slot 格放了东西，或者刚往这一格换进了物品 */
     public static void noteHotbarSlotUsed(int slot) {
@@ -286,6 +288,7 @@ public class InventoryUtils {
         if (connection == null) {
             return false;
         }
+        lastInventorySwapTick = player.tickCount;
         if (Configs.Placement.PRINT_USE_PACKET.getBooleanValue()) {
             NonNullList<Slot> slots = player.inventoryMenu.slots;
             int totalSlots = slots.size();
@@ -341,6 +344,32 @@ public class InventoryUtils {
             }
         }
         return true;
+    }
+
+    /**
+     * 刚从背包换进快捷栏的物品，要等几个 tick 才能放置。服务端拒绝的背包点击（同步编号对不上）会被丢掉，
+     * 并把整个背包重发一次；这份重发到达客户端时会把手上的物品改回去。等够一个往返的时间，重发就已经到了，
+     * 放置包排在点击包后面、服务端按顺序处理，所以不会用错的物品放下去。
+     * 等待的 tick 数 = 延迟折算的 tick + 1，限制在 2~4（Print 里 MAX_SWITCH_WAIT_TICKS = 5，超过就放弃该格）。
+     */
+    public static boolean inventorySwapSettling(Player player) {
+        if (lastInventorySwapTick < 0) return false;
+        int now = player.tickCount;
+        if (now < lastInventorySwapTick) {
+            lastInventorySwapTick = -1;
+            return false;
+        }
+        return now - lastInventorySwapTick < swapSettleTicks();
+    }
+
+    private static int swapSettleTicks() {
+        int ms = 150;
+        ClientPacketListener connection = client.getConnection();
+        if (connection != null && client.player != null) {
+            net.minecraft.client.multiplayer.PlayerInfo info = connection.getPlayerInfo(client.player.getUUID());
+            if (info != null) ms = info.getLatency();
+        }
+        return Math.max(2, Math.min(4, (int) Math.ceil(ms / 50.0) + 1));
     }
 
     /**
@@ -542,6 +571,10 @@ public class InventoryUtils {
                         return ItemSwitchResult.READY;
                     }
                     traceUsedUp(player, mainHand);
+                    return ItemSwitchResult.WAITING;
+                }
+                if (inventorySwapSettling(player)) {
+                    com.autyism.printer.printer.TickTrace.detail("item-wait: inventory swap not confirmed yet");
                     return ItemSwitchResult.WAITING;
                 }
                 return ItemSwitchResult.READY;
