@@ -1,6 +1,8 @@
 name: gametest-supportext
 
 on:
+  push:
+    branches: [ci-build-1.21.11]
   workflow_dispatch:
 
 permissions:
