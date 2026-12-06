@@ -74,10 +74,24 @@ public class Action {
      * mắt nằm phía ngoài mặt được click, điểm click trong tầm, và góc nhìn để trúng điểm đó còn trong cửa sổ facing.
      * Chọn mặt có độ lệch yaw nhỏ nhất (đệm an toàn). null = từ chỗ đứng này không đặt được, Print sẽ hoãn lớp đó.
      */
+    /** fix16: tia camera hiện tại có cắt mặt `face` của khối `clicked` và mắt nằm phía ngoài mặt đó không (cùng điều kiện ActionManager.cameraCoversClick) */
+    private static boolean cameraCoversFace(LocalPlayer player, BlockPos clicked, Direction face) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 dir = player.getViewVector(1.0F);
+        Vec3 end = eye.add(dir.scale(player.blockInteractionRange()));
+        if (new net.minecraft.world.phys.AABB(clicked).clip(eye, end).isEmpty()) return false;
+        Vec3 normal = Vec3.atLowerCornerOf(BlockUtils.getVector(face));
+        Vec3 facePoint = Vec3.atCenterOf(clicked).add(normal.scale(0.5));
+        return eye.subtract(facePoint).dot(normal) > 0;
+    }
+
     public @Nullable Direction getFeasibleSide(ClientLevel world, BlockPos pos, LocalPlayer player) {
         Vec3 eye = player.getEyePosition();
         Direction best = null;
         float bestDiff = Float.MAX_VALUE;
+        // fix16: block thường: mặt đầu tiên khả thi theo thứ tự cố định có thể nằm ngoài tầm nhìn (phải quay camera
+        // → aim → đứng yên mới đặt). Ưu tiên mặt mà camera đã cắt; không có thì mới rơi về mặt đầu tiên khả thi.
+        Direction fallback = null;
         for (Map.Entry<Direction, Vec3> e : getSides().entrySet()) {
             Direction side = e.getKey();
             BlockPos clicked = pos.relative(side);
@@ -98,10 +112,11 @@ public class Action {
                 if (diff > 44f) continue;
                 if (diff < bestDiff) { bestDiff = diff; best = side; }
             } else {
-                return side;
+                if (cameraCoversFace(player, clicked, face)) return side;
+                if (fallback == null) fallback = side;
             }
         }
-        return best;
+        return aimWindowYaw != null ? best : fallback;
     }
 
     public Action setAimAtClick() {
