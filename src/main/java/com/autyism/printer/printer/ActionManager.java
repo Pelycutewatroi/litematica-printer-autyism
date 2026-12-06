@@ -162,7 +162,16 @@ public class ActionManager {
         // 瞄准点击点（台阶等）：走路时转视角会让服务端按假视角推算移动，回弹就是这么来的，所以只在站稳时做，走路时等待
         // fix13: góc aim của mỗi lần đặt phải nhắm đúng điểm click của chính lần đó. Trước đây chỉ tính khi look == null,
         // nên góc còn giữ từ lần đặt trước (aimHold) bị dùng lại cho ô khác → gói USE chỉ về ô khác, server từ chối, kéo người chơi về.
-        if (aimAtClick) {
+        // fix14: block không hướng: nếu tia camera hiện tại đã cắt khối được click và mắt nằm ngoài mặt đặt thì không cần aim.
+        // Server đã có đúng yaw/pitch của camera → không đổi góc → không có độ lệch mô phỏng → được đặt khi đang đi.
+        boolean cameraCovers = !useProtocol && aimWindowYaw == null && aimAtClick && cameraCoversClick(player);
+        if (cameraCovers && look != null) {
+            // server đang giữ góc aim của lần trước: trả góc camera trước, chờ 1 tick để gói trả góc tới server
+            restoreRealLookNow(player);
+            needWaitModifyLook = true;
+            return this;
+        }
+        if (aimAtClick && !cameraCovers) {
             if (isMovingHorizontally(player)) {
                 needWaitModifyLook = true;
                 return this;
@@ -397,6 +406,20 @@ public class ActionManager {
     private int lastFakeLookTick;
 
     /** 点击点：原版 BlockHitResult 用的那一个点（门轴、台阶半高都由它决定，瞄准和放置必须一致） */
+    /**
+     * fix14: tia từ mắt theo góc camera hiện tại (góc server đang có khi không có góc giả) có cắt khối được click
+     * trong tầm tương tác, và mắt nằm phía ngoài mặt đặt (cùng điều kiện RotationPlace / PositionPlace của Grim).
+     */
+    private boolean cameraCoversClick(LocalPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 dir = player.getViewVector(1.0F);
+        Vec3 end = eye.add(dir.scale(player.blockInteractionRange()));
+        if (new net.minecraft.world.phys.AABB(target).clip(eye, end).isEmpty()) return false;
+        Vec3 normal = Vec3.atLowerCornerOf(BlockUtils.getVector(side));
+        Vec3 facePoint = Vec3.atCenterOf(target).add(normal.scale(0.5));
+        return eye.subtract(facePoint).dot(normal) > 0;
+    }
+
     private Vec3 clickPoint() {
         if (useProtocol) return hitModifier;
         Vec3 targetCenter = Vec3.atCenterOf(target);
