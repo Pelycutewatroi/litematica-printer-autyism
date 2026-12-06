@@ -443,6 +443,11 @@ public class ActionManager {
         return targetCenter.add(sideOffset).add(rotatedHitModifier);
     }
 
+    /** fix15: gọi từ PacketUtils khi gói di chuyển sắp gửi đi lúc đang đi: trả góc camera ngay trên gói này */
+    public void forceRealLook(LocalPlayer player) {
+        restoreRealLookNow(player);
+    }
+
     private void restoreRealLookNow(LocalPlayer player) {
         aimHoldTick = -1;
         look = null;

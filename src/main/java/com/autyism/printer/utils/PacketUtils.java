@@ -10,6 +10,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerGamePacketListener;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.world.phys.Vec3;
 
 public class PacketUtils {
 
@@ -59,6 +60,12 @@ public class PacketUtils {
     }
 
     private static Packet<?> getFixedPacket0(Packet<?> packet) {
+        // fix15: vận tốc tại đúng thời điểm gửi gói (cuối tick) quyết định đang đi hay không. Nếu đang đi mà còn góc aim
+        // trên gói thì server dự đoán bước đi theo góc sai → kéo về. Trả góc camera ngay trên chính gói này.
+        if (client.player != null && ActionManager.INSTANCE.look != null) {
+            Vec3 v = client.player.getDeltaMovement();
+            if (v.x * v.x + v.z * v.z > 1.0E-4) ActionManager.INSTANCE.forceRealLook(client.player);
+        }
         if (ActionManager.INSTANCE.restorePending) {
             Packet<?> real = restoreRealPacket(packet);
             if (real != null) return real;
