@@ -124,6 +124,8 @@
   "litematica-printer-autyism.config.placeCooldown.desc": "同一位置放置之後，要等多少遊戲刻才會再試。§c§l非必要請勿設為 0，否則可能多放方塊或放錯。§r列印、填充、排流體共用。",
   "litematica-printer-autyism.config.placeInAir": "憑空放置",
   "litematica-printer-autyism.config.placeInAir.desc": "無視方塊支撐要求，直接在空位置放置方塊(適用於無支撐的裝飾性方塊)。",
+  "litematica-printer-autyism.config.printAimAtPlacement": "轉頭看著點擊點",
+  "litematica-printer-autyism.config.printAimAtPlacement.desc": "放置不需要特殊朝向的方塊前，把頭轉向點擊的位置。只轉真實的頭，不玩發包花樣。嚴格伺服器可打開；預設關閉。",
   "litematica-printer-autyism.config.placeInterval": "放置間隔時間",
   "litematica-printer-autyism.config.placeInterval.desc": "兩輪放置之間隔多少遊戲刻，0 表示每刻都放。有些特殊方塊會自動多等一會兒。在限制發包的伺服器上，或者列印紅石機器時，建議至少設為 1。列印、填充、排流體共用。",
   "litematica-printer-autyism.config.placeUsePacket": "放置使用數據包",

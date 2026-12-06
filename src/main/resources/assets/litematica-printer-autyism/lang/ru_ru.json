@@ -151,6 +151,8 @@
   "litematica-printer-autyism.config.placeCooldown.desc": "Сколько игровых тиков ждать перед повторной попыткой на том же месте. §c§lНе ставьте 0 без необходимости: блоки могут ставиться дважды или неправильно.§r Используется печатью, заполнением и удалением жидкостей.",
   "litematica-printer-autyism.config.placeInAir": "Размещение в воздухе",
   "litematica-printer-autyism.config.placeInAir.desc": "Игнорировать требования опоры и размещать блоки прямо в воздухе (для декоративных блоков без опоры).",
+  "litematica-printer-autyism.config.printAimAtPlacement": "Смотреть на точку клика",
+  "litematica-printer-autyism.config.printAimAtPlacement.desc": "Поворачивать голову к точке клика перед установкой блоков без особого направления. Только настоящий поворот головы, без трюков с пакетами. Включайте на строгих серверах; по умолчанию выключено.",
   "litematica-printer-autyism.config.placeInterval": "Интервал размещения",
   "litematica-printer-autyism.config.placeInterval.desc": "Сколько игровых тиков между раундами установки; 0 — каждый тик. Для некоторых особых блоков паузы добавляются автоматически. На серверах с ограничением пакетов или при печати редстоуна ставьте не меньше 1. Используется печатью, заполнением и удалением жидкостей.",
   "litematica-printer-autyism.config.placeUsePacket": "Размещение через пакеты",

@@ -381,6 +381,11 @@ public class Configs extends ConfigBuilders implements IConfigHandler {
                 .defaultValue(true)
                 .build();
 
+        // 严格服务器：没有指定朝向的方块也转头看着点击点再放（普通方块默认不转）
+        public static final ConfigBoolean PRINT_AIM_AT_PLACEMENT = booleanValue("printAimAtPlacement")
+                .defaultValue(false)
+                .build();
+
         // 跳过含水方块
         public static final ConfigBoolean SKIP_WATERLOGGED_BLOCK = booleanValue("printSkipWaterlogged")
                 .defaultValue(false)
@@ -552,6 +557,7 @@ public class Configs extends ConfigBuilders implements IConfigHandler {
                 PRINT_SELECTION_TYPE,
                 EASY_PLACE_PROTOCOL,
                 PLACE_IN_AIR,
+                PRINT_AIM_AT_PLACEMENT,
                 PRINT_FORCED_SNEAK,
                 BREAK_WRONG_BLOCK,
                 BREAK_EXTRA_BLOCK,

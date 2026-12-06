@@ -151,6 +151,8 @@
   "litematica-printer-autyism.config.placeCooldown.desc": "同處既置，候幾刻乃復試。§c§l非必勿設零，否則或多置、誤置。§r印、填、排液共用。",
   "litematica-printer-autyism.config.placeInAir": "懸空置",
   "litematica-printer-autyism.config.placeInAir.desc": "無視支承，直置空中（適用無支承之飾塊）。",
+  "litematica-printer-autyism.config.printAimAtPlacement": "視所點而置",
+  "litematica-printer-autyism.config.printAimAtPlacement.desc": "置無定向之塊，先轉首視所點之處。惟轉真首，不行巧包。嚴服可啟，default 關。",
   "litematica-printer-autyism.config.placeInterval": "置間隔時",
   "litematica-printer-autyism.config.placeInterval.desc": "兩輪置方相隔之刻數，零則每刻皆置。特方或自增其候。服限發包，或印紅石之器，宜不下一。印、填、排液共用。",
   "litematica-printer-autyism.config.placeUsePacket": "用封包置",

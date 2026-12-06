@@ -151,6 +151,8 @@
   "litematica-printer-autyism.config.placeCooldown.desc": "Game ticks to wait before trying the same spot again. §c§lDo not set it to 0 unless you must: blocks may be placed twice or wrongly.§r Used by Printing, Filling and Fluid Removal.",
   "litematica-printer-autyism.config.placeInAir": "Place in Air",
   "litematica-printer-autyism.config.placeInAir.desc": "Ignore block support requirements and place blocks directly in air positions (applicable to unsupported decorative blocks).",
+  "litematica-printer-autyism.config.printAimAtPlacement": "Aim at the Clicked Point",
+  "litematica-printer-autyism.config.printAimAtPlacement.desc": "Turn the head toward the clicked point before placing blocks that do not need a special facing. Only real head rotation, no packet tricks. Turn on for strict servers; off by default.",
   "litematica-printer-autyism.config.placeInterval": "Placement Interval Time",
   "litematica-printer-autyism.config.placeInterval.desc": "Game ticks between placement rounds; 0 places every tick. Some special blocks get extra waits automatically. On servers that limit packets, or when printing redstone, keep it at 1 or more. Used by Printing, Filling and Fluid Removal.",
   "litematica-printer-autyism.config.placeUsePacket": "Placement Using Packets",

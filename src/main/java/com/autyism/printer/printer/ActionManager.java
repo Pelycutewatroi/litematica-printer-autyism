@@ -187,6 +187,27 @@ public class ActionManager {
         } else {
             hitVec = hitModifier;
         }
+        // 严格服务器要求真的看着放：简单方块本来不带朝向，就不发视角包（服务端按玩家当前视角做射线检查）。
+        // 打开这个选项后，给没有指定朝向的动作补一个“从眼睛看向点击点”的视角，和 Dino Printer 的 Rotate 一样，
+        // 只转真实的头（不转离目标），不发送非法交互序列。默认关，保持原来的行为。
+        if (!useProtocol && look == null && Configs.Print.PRINT_AIM_AT_PLACEMENT.getBooleanValue()) {
+            Vec3 eye = player.getEyePosition();
+            double dx = hitVec.x - eye.x;
+            double dy = hitVec.y - eye.y;
+            double dz = hitVec.z - eye.z;
+            double flat = Math.sqrt(dx * dx + dz * dz);
+            if (flat > 1.0e-4) {
+                float aimYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+                float aimPitch = (float) (-Math.toDegrees(Math.atan2(dy, flat)));
+                this.look = new PlayerLook(aimYaw, aimPitch);
+                if (!look.equals(lastSentFakeLook)) {
+                    PacketUtils.sendLookPacket(player, look);
+                    lastSentFakeLook = look;
+                }
+                fakeLookOutstanding = true;
+                lastFakeLookTick = tickNow();
+            }
+        }
         boolean wasSneak = player.isShiftKeyDown();
         if (useShift && !wasSneak) {
             setShift(player, true);
