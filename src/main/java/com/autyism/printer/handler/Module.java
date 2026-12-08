@@ -108,6 +108,12 @@ public abstract class Module extends ConfigUtils {
 
     private void trace(String where) {
         if (traced) TickTrace.stop(where);
+        // TEMP DIAG (branch diag-stop-reason): log why the scan stopped; gated by the trace flag file
+        if (com.autyism.printer.utils.PrinterTrace.on()) {
+            com.autyism.printer.utils.PrinterTrace.log(id + " scan-stop=" + where + " gui=" + guiPos
+                    + " needWait=" + com.autyism.printer.printer.ActionManager.INSTANCE.needWaitModifyLook
+                    + " skip=" + skipIteration.get() + " timeLimit=" + timeLimitExceeded.get());
+        }
     }
 
     public void tick() {
