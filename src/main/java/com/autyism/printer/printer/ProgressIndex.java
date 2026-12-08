@@ -23,7 +23,7 @@ import java.util.Objects;
 /**
  * 整个投影（已加载的区块）的打印进度，增量维护：按区块段（16x16x16）记每段的统计，
  * 只有这一段的方块变了（客户端世界的方块变化）、区块新加载 / 重新加载、或者轮到它定期复查时才重算这一段，
- * 每 tick 有时间预算。投影放置、渲染层、选区类型变了就从头算（算完之前显示上一次的结果）。
+ * 每 tick 按固定段数推进（不看实际耗时）。投影放置、渲染层、选区类型变了就从头算（算完之前显示上一次的结果）。
  * <p>
  * 每一段还记着段里每一层的总数和对的数：分层打印用它判断“这一层（已加载的部分）每一格都对了”，
  * 不用一层一层地逐格重算（进度条和分层判定共用这一份，见 Print.loadedProgressIndex）。
@@ -142,9 +142,10 @@ public final class ProgressIndex implements LoadedColumns.Listener {
     /**
      * 每 tick 调用（进度条、打印机都会调；同一 tick 里只有第一次找区块和定期复查，之后的调用只多算一会儿）。
      * signature 包含所有会改变“哪些格子算、怎么算”的东西（投影的方块框、渲染层、选区类型……），变了就从头算。
+     * maxSections 是这次调用最多重算的区块段数（固定配额，和帧时间 / CPU 快慢无关）。
      */
     public void tick(ClientLevel level, WorldSchematic schematic, List<PrinterBox> boxes, Object signature,
-                     int centerX, int centerZ, int range, long budgetNanos, int tick) {
+                     int centerX, int centerZ, int range, int maxSections, int tick) {
         if (level != this.level) {
             // 换了世界（服务器、维度）：上一个世界的统计没有意义，显示的结果也清掉
             clear();
@@ -170,8 +171,7 @@ public final class ProgressIndex implements LoadedColumns.Listener {
                 if (sections.containsKey(key)) markDirty(key);
             }
         }
-        long deadline = System.nanoTime() + budgetNanos;
-        while (!dirty.isEmpty() && System.nanoTime() < deadline) {
+        for (int i = 0; i < maxSections && !dirty.isEmpty(); i++) {
             long key = dirty.firstLong();
             unmarkDirty(key);
             compute(key);
@@ -182,8 +182,8 @@ public final class ProgressIndex implements LoadedColumns.Listener {
         }
     }
 
-    /** 先把这一排（段 Y = sectionY）没算过 / 等着重算的段算掉（分层判定要的那一排优先），最多用 budgetNanos */
-    public void processRow(int sectionY, long budgetNanos) {
+    /** 先把这一排（段 Y = sectionY）没算过 / 等着重算的段算掉（分层判定要的那一排优先），最多算 maxSections 段 */
+    public void processRow(int sectionY, int maxSections) {
         LongOpenHashSet row = rows.get(sectionY);
         if (row == null || rowDirty.get(sectionY) == 0) return;
         LongArrayList todo = new LongArrayList();
@@ -191,12 +191,12 @@ public final class ProgressIndex implements LoadedColumns.Listener {
             long key = it.nextLong();
             if (dirty.contains(key)) todo.add(key);
         }
-        long deadline = System.nanoTime() + budgetNanos;
-        for (int i = 0; i < todo.size() && System.nanoTime() < deadline; i++) {
+        for (int i = 0, processed = 0; i < todo.size() && processed < maxSections; i++) {
             long key = todo.getLong(i);
             if (!dirty.contains(key)) continue;
             unmarkDirty(key);
             compute(key);
+            processed++;
         }
     }
 

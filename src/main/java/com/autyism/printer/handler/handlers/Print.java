@@ -234,10 +234,20 @@ public class Print extends Module {
     }
 
     // ---------------- 整层判定（分层打印：已加载区块里的整层都打完才算这一层完成） ----------------
-    /** 每 tick 最多用在整层统计上的时间 */
-    private static final long LAYER_INDEX_BUDGET_NANOS = 1_000_000L;
-    /** 在等整层判定（统计还没算完）时每 tick 最多用的时间（不超过打印机自己每 tick 时间限制的一半） */
-    private static final long LAYER_WAIT_BUDGET_NANOS = 8_000_000L;
+    // 进度改成按固定条数推进（不看实际耗时）：同样的 tick 数总是算同样多的列 / 段，
+    // 不会因为渲染器 / CPU 让一毫秒里能算多少变化而导致统计（进而整层判定）迟迟不完成。
+    /** 普通情况下每次推进整层统计最多重算的区块列数（约等于以前 1 毫秒的工作量） */
+    private static final int LAYER_INDEX_QUOTA = 8;
+    /** 等整层判定（统计还没算完）时最多重算的区块列数：以前 8 毫秒的上限 */
+    private static final int LAYER_WAIT_QUOTA_MAX = 32;
+    /** 等整层判定时至少重算的区块列数：ITERATION_TIME_LIMIT 再小、帧时间再长也会往前走 */
+    private static final int LAYER_WAIT_QUOTA_MIN = 8;
+    /** 普通情况下每次推进整投影统计最多重算的区块段数（约等于以前 1 毫秒的工作量） */
+    private static final int LOADED_INDEX_QUOTA = 1;
+    /** 等分层判定时最多重算的区块段数：以前 8 毫秒的上限 */
+    private static final int LOADED_WAIT_QUOTA_MAX = 4;
+    /** 等分层判定时至少重算的区块段数 */
+    private static final int LOADED_WAIT_QUOTA_MIN = 1;
 
     /**
      * 整个投影（已加载的区块）按区块段的统计，进度条（GUI）和分层判定共用这一份。
@@ -285,19 +295,34 @@ public class Print extends Module {
     }
 
     /** 让共用的统计走一 tick（进度条和打印机都会调用；同一 tick 里只有第一次去找区块，之后的调用只多算一会儿） */
-    public void tickLoadedIndex(long budgetNanos) {
+    public void tickLoadedIndex(int maxSections) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         WorldSchematic schematic = SchematicWorldHandler.getSchematicWorld();
         if (schematic == null || mc.level == null || mc.player == null) return;
         loadedIndex.tick(mc.level, schematic, LitematicaUtils.getSchematicWorkBoxes(), selectionSignature(), mc.player.getBlockX() >> 4, mc.player.getBlockZ() >> 4,
-                mc.options.getEffectiveRenderDistance() + 1, budgetNanos, mc.player.tickCount);
+                mc.options.getEffectiveRenderDistance() + 1, maxSections, mc.player.tickCount);
     }
 
-    /** 等整层判定时每 tick 用的时间：打印机自己每 tick 时间限制的一半，在 1~8 毫秒之间 */
-    private static long waitBudget() {
+    /**
+     * ITERATION_TIME_LIMIT 仍然当上限：以前它决定等整层判定时每 tick 用多少时间
+     * （limit/2 毫秒，限制在 1~8 毫秒，0 = 用满 8 毫秒）。现在用它按比例换算成固定配额，
+     * 再夹到 [min, max]：配置再小也至少跑 min 条，进度就不再依赖帧时间。
+     */
+    private static int waitQuota(int max, int min) {
         int limitMs = Configs.Core.ITERATION_TIME_LIMIT.getIntegerValue();
-        long nanos = limitMs > 0 ? limitMs * 1_000_000L / 2 : LAYER_WAIT_BUDGET_NANOS;
-        return Math.max(LAYER_INDEX_BUDGET_NANOS, Math.min(LAYER_WAIT_BUDGET_NANOS, nanos));
+        int waitMs = limitMs > 0 ? Math.max(1, Math.min(8, limitMs / 2)) : 8;
+        long quota = (long) max * waitMs / 8L;
+        return (int) Math.max(min, Math.min(max, quota));
+    }
+
+    /** 等整层判定时每次重算的区块列配额 */
+    private static int layerWaitQuota() {
+        return waitQuota(LAYER_WAIT_QUOTA_MAX, LAYER_WAIT_QUOTA_MIN);
+    }
+
+    /** 等分层判定时每次重算的区块段配额 */
+    private static int loadedWaitQuota() {
+        return waitQuota(LOADED_WAIT_QUOTA_MAX, LOADED_WAIT_QUOTA_MIN);
     }
 
     /** 整层判定还没有结论（统计在算、或者自己的动作在等服务端确认）：主循环不歇 10 tick，下一 tick 再看，这期间统计多算一会儿 */
@@ -414,14 +439,14 @@ public class Print extends Module {
             layerVerdictWaiting = false;
             return;
         }
-        // 共用的统计这里只走一般的 1 毫秒；等整层判定时要的那一排在 restOfLayerDone 里优先多算（processRow）
-        tickLoadedIndex(LAYER_INDEX_BUDGET_NANOS);
-        long budget = layerVerdictWaiting ? waitBudget() : LAYER_INDEX_BUDGET_NANOS;
+        // 共用的统计这里只走一般的固定配额；等整层判定时要的那一排在 restOfLayerDone 里优先多算（processRow）
+        tickLoadedIndex(LOADED_INDEX_QUOTA);
+        int quota = layerVerdictWaiting ? layerWaitQuota() : LAYER_INDEX_QUOTA;
         long[] counts = loadedIndex.layerCounts(layer);
         // 这一层（已加载的部分）每一格都对：不用逐格的整层统计（restOfLayerDone 直接用按区块段的统计）
         if (counts != null && counts[0] == counts[1]) return;
         layerIndex.tick(level, schematic, layer, LitematicaUtils.getSchematicWorkBoxes(), selectionSignature(), player.getBlockX() >> 4, player.getBlockZ() >> 4,
-                mc.options.getEffectiveRenderDistance() + 1, budget);
+                mc.options.getEffectiveRenderDistance() + 1, quota);
     }
 
     @Override
@@ -429,11 +454,12 @@ public class Print extends Module {
         WorldSchematic schematic = SchematicWorldHandler.getSchematicWorld();
         if (schematic == null || level == null) return true;
         layerVerdictWaiting = false;
-        long budget = waitBudget();
+        int loadedQuota = loadedWaitQuota();
+        int layerQuota = layerWaitQuota();
         long[] counts = loadedIndex.layerCounts(layer);
         if (counts == null) {
             // 这一层所在的那一排区块段还没算完：先算这一排（开机时从最底层往上，要哪一排就先算哪一排）
-            loadedIndex.processRow(layer >> 4, budget);
+            loadedIndex.processRow(layer >> 4, loadedQuota);
             counts = loadedIndex.layerCounts(layer);
         }
         boolean done;
@@ -449,10 +475,10 @@ public class Print extends Module {
                 // 逐格的整层统计当场换到这一层。以前等下一 tick 的 preprocess 才换：有放不了的方块（跳过的侦测器、TNT、水……）的层，
                 // 每过一层都要多等一 tick，几十层的机器开一次打印机光是往上走就要好几秒
                 layerIndex.tick(level, schematic, layer, LitematicaUtils.getSchematicWorkBoxes(), selectionSignature(), player.getBlockX() >> 4,
-                        player.getBlockZ() >> 4, mc.options.getEffectiveRenderDistance() + 1, budget);
+                        player.getBlockZ() >> 4, mc.options.getEffectiveRenderDistance() + 1, layerQuota);
             }
             // 有没打好的格子：逐格判断（打印机在范围内看过的用它的结论，范围外的看能不能放、能不能原地调对）
-            done = layerIndex.done(schematic, level, budget);
+            done = layerIndex.done(schematic, level, layerQuota);
             if (!done && !layerIndex.ready()) {
                 layerVerdictWaiting = true;
                 return false;

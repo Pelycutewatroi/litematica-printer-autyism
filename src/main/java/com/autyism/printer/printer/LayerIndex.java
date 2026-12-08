@@ -110,7 +110,7 @@ public final class LayerIndex implements LoadedColumns.Listener {
 
     /** 每 tick 调用一次（投影的方块框、渲染层……变了就从头算；换了一层时已加载的区块列不用重新找） */
     public void tick(ClientLevel level, WorldSchematic schematic, int layer, List<PrinterBox> boxes, Object signature,
-                     int centerX, int centerZ, int range, long budgetNanos) {
+                     int centerX, int centerZ, int range, int maxColumns) {
         Object sig = java.util.Arrays.asList(boxes, signature);
         if (columns == null || !Objects.equals(sig, this.signature)) {
             clear();
@@ -131,7 +131,7 @@ public final class LayerIndex implements LoadedColumns.Listener {
             long key = refresh.getLong(refreshIndex++);
             if (data.containsKey(key)) dirty.add(key);
         }
-        process(budgetNanos);
+        process(maxColumns);
     }
 
     /** 换到另一层：已加载的区块列还是那些，只是每列要按新的一层重算 */
@@ -149,10 +149,9 @@ public final class LayerIndex implements LoadedColumns.Listener {
         }
     }
 
-    /** 当场把等着重算的列算掉一部分（判断整层时用） */
-    private void process(long budgetNanos) {
-        long deadline = System.nanoTime() + budgetNanos;
-        while (!dirty.isEmpty() && System.nanoTime() < deadline) {
+    /** 当场把等着重算的列算掉一部分（判断整层时用）：最多 maxColumns 列，和帧时间 / CPU 快慢无关 */
+    private void process(int maxColumns) {
+        for (int i = 0; i < maxColumns && !dirty.isEmpty(); i++) {
             compute(dirty.removeFirstLong());
         }
     }
@@ -166,9 +165,9 @@ public final class LayerIndex implements LoadedColumns.Listener {
      * 这一层（已加载的部分）是不是都完成了：每个记下来的没打好的格子，现在都不会再挡住这一层。
      * 还没算完时先当场算一会儿（小的层当场就算完）；算不完就当作还没完成。
      */
-    public boolean done(WorldSchematic schematic, ClientLevel level, long budgetNanos) {
+    public boolean done(WorldSchematic schematic, ClientLevel level, int maxColumns) {
         if (columns == null) return false;
-        process(budgetNanos);
+        process(maxColumns);
         if (!ready()) return false;
         if (lastBlocking != Long.MIN_VALUE && stillBlocking(schematic, level, lastBlocking)) return false;
         for (Long2ObjectMap.Entry<Column> e : data.long2ObjectEntrySet()) {

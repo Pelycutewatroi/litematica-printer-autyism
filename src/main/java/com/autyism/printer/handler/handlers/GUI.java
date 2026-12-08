@@ -29,8 +29,10 @@ import java.util.List;
  */
 public class GUI extends Module {
     public final static String NAME = "gui";
-    private static final int SCAN_BUDGET_MS = 2;
-    private static final long LOADED_BUDGET_NANOS = SCAN_BUDGET_MS * 1_000_000L;
+    /** 工作范围内的统计每 tick 最多扫的方块数（固定配额，替代以前的 2 毫秒，和帧时间无关） */
+    private static final int SCAN_POSITIONS_PER_TICK = 512;
+    /** 整投影（已加载区块）的统计每 tick 最多重算的区块段数（以前 2 毫秒约等于 2 段） */
+    private static final int LOADED_INDEX_QUOTA = 2;
     /** 范围内的统计没有任何变化时，隔多久再重新扫一遍（兜底） */
     private static final int RANGE_RESCAN_TICKS = 40;
 
@@ -177,23 +179,24 @@ public class GUI extends Module {
             rangeDirty = false;
         }
 
-        long deadline = System.currentTimeMillis() + SCAN_BUDGET_MS;
-        BlockPos pos;
-        while ((pos = iteratorManager.next()) != null) {
+        // 固定扫 SCAN_POSITIONS_PER_TICK 个方块：同样的 tick 数总是扫同样多，不受帧时间 / CPU 快慢影响
+        for (int n = 0; n < SCAN_POSITIONS_PER_TICK; n++) {
+            BlockPos pos = iteratorManager.next();
+            if (pos == null) {
+                finishScan();
+                lastScanBox = scanBox;
+                rangeScanDoneTick = now;
+                return;
+            }
             countPosition(pos);
-            if (System.currentTimeMillis() >= deadline) return;
         }
-
-        finishScan();
-        lastScanBox = scanBox;
-        rangeScanDoneTick = now;
     }
 
     private void tickLoadedIndex() {
         WorldSchematic schematic = SchematicWorldHandler.getSchematicWorld();
         if (schematic == null || player == null) return;
         loadedActive = true;
-        ModuleManager.PRINT.tickLoadedIndex(LOADED_BUDGET_NANOS);
+        ModuleManager.PRINT.tickLoadedIndex(LOADED_INDEX_QUOTA);
         ProgressIndex index = loadedIndex();
         if (index.hasShown()) loadedPrintProgress.setShown(index.shownCorrect(), index.shownTotal());
     }
