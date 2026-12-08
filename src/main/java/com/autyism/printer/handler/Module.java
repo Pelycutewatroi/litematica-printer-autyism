@@ -112,6 +112,12 @@ public abstract class Module extends ConfigUtils {
 
     public void tick() {
         dbgTicks++;
+        // fix19: heartbeat, shows which gate stops the Print handler (every 40 ticks, Print only)
+        if (this instanceof com.autyism.printer.handler.handlers.Print && dbgTicks % 40 == 0) {
+            com.autyism.printer.Reference.LOGGER.info("[fix19] tick={} configAllowed={} mc={} level={} player={} connection={} gameMode={} gameType={} box={} tickInterval={} lastTickTime={}",
+                    dbgTicks, isConfigAllowed(), mc != null, level != null, player != null, connection != null,
+                    gameMode != null, gameType != null, box != null, getTickInterval(), lastTickTime);
+        }
         int tickInterval = getTickInterval();
         if (tickInterval > 0) {
             long currentTickTime = ModuleManager.getCurrentHandlerTime();
