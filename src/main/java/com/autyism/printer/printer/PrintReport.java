@@ -116,6 +116,24 @@ public final class PrintReport {
     public void note(BlockPos pos, Reason reason) {
         if (noted.size() >= MAX_NOTED) noted.clear();
         noted.put(pos.asLong(), reason);
+        fix18Diag(pos, reason);
+    }
+
+    // fix18: diagnostic. Logs every change of the reason a block is waiting for, to the game log.
+    private static final java.util.Map<Long, Reason> FIX18_LAST = new java.util.HashMap<>();
+    private static int fix18Lines = 0;
+
+    private static void fix18Diag(BlockPos pos, Reason reason) {
+        if (fix18Lines >= 3000) return;
+        if (FIX18_LAST.size() > 5000) FIX18_LAST.clear();
+        Reason prev = FIX18_LAST.put(pos.asLong(), reason);
+        if (prev == reason) return;
+        fix18Lines++;
+        int tick = -1;
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.player != null) tick = mc.player.tickCount;
+        com.autyism.printer.Reference.LOGGER.info("[fix18] reason pos={} reason={} prev={} tick={}",
+                pos.toShortString(), reason, prev, tick);
     }
 
     /** Another world: nothing of the last one is kept. */
