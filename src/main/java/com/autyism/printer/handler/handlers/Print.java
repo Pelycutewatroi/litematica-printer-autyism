@@ -69,8 +69,8 @@ public class Print extends Module {
     private boolean placingIceForWater;
 
     public Print() {
-        com.autyism.printer.Reference.LOGGER.info("[fix18] Print handler created");
         super(NAME, Configs.Print.ENABLED, Configs.Print.PRINT_SELECTION_TYPE, true);
+        com.autyism.printer.Reference.LOGGER.info("[fix18] Print handler created");
         this.guide = new PlacementGuide(client);
         this.needSchematic = true;
         this.traced = TickTrace.ENABLED;
