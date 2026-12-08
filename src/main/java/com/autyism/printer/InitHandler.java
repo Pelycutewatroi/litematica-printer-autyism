@@ -11,6 +11,7 @@ import com.autyism.printer.render.MissingMaterialHudRenderer;
 public class InitHandler implements IInitializationHandler {
     @Override
     public void registerModHandlers() {
+        com.autyism.printer.Reference.LOGGER.info("[fix18] build 94f4c06 initialized: diagnostic jar is loaded");
         Configs.init();
         HotkeysCallback.initCallbacks();
         fi.dy.masa.litematica.render.infohud.InfoHud.getInstance()
