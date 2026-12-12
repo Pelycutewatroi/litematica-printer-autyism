@@ -864,7 +864,9 @@ public abstract class Module extends ConfigUtils {
         onLayerPassFinished(layerY, layerDone);
         // ALL may start above a distant-only gap. Do not announce that gap as complete.
         // Once a layer has started locally, retain the configured whole-layer ordering.
-        boolean bypassFar = !layerDone && !startedLayer && !layerPending && !layerVerdictPending()
+        // In ALL, keep cycling local layers when this layer's only remainder is beyond reach.
+        // layerPending still blocks this path whenever an actionable local position remains.
+        boolean bypassFar = !layerDone && !layerPending && !layerVerdictPending()
                 && layerWaitingFar() && allowLocalPass() && !ActionConfirm.anyPending(level, nowTick());
         boolean nothingPending = !layerPending && !bypassFar;
         if (!layerDone && nothingPending && !didWork && throttleWhenIdle()) {
