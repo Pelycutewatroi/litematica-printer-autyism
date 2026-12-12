@@ -150,10 +150,11 @@ public abstract class Module extends ConfigUtils {
     private void rebuildIteration() {
         List<PrinterBox> areaBoxes = needsAreaCheck() ? getWorkAreaBoxes() : null;
         iteratorManager.setSectionFilter(getSectionFilter());
-        Object scope = scanScope();
+        Object scope = scanScope(areaBoxes);
         if (!java.util.Objects.equals(scope, previousScope)) {
             previousScope = scope;
             resetScanState();
+            iteratorManager.markNeedsRebuild();
         }
         Integer layerClamp = updateLayerClamp(areaBoxes);
         if (iteratorManager.tryBuildBox(player, selectionType != null ? selectionType.getOptionListValue() : null, respectsRenderLayer(),
@@ -271,7 +272,11 @@ public abstract class Module extends ConfigUtils {
                     return;
                 }
 
-                BlockPos pos = iteratorManager.next();
+                BlockPos pos = iteratorManager.next(deadline);
+                if (iteratorManager.slicePaused()) {
+                    trace("time-limit");
+                    return;
+                }
                 visited++;
                 if (pos == null) {
                     currentCycleItem = null; // 一轮扫描耗尽，重置方块分类
@@ -399,7 +404,7 @@ public abstract class Module extends ConfigUtils {
     private boolean startedLayer;
     private Object previousScope;
 
-    protected Object scanScope() { return null; }
+    protected Object scanScope(List<PrinterBox> areas) { return null; }
 
     protected boolean allowLocalPass() { return false; }
 
@@ -809,7 +814,7 @@ public abstract class Module extends ConfigUtils {
         boolean didWork = passDidWork;
         passDidWork = false;
         if (didWork) cycleDidWork = true;
-        if (layerY != null && didWork) startedLayer = true;
+        if (layerY != null && !layerAttempts.isEmpty()) startedLayer = true;
         com.autyism.printer.printer.MissingMaterialTracker.getInstance().passFinished(this, passStartTick);
         passStartTick = nowTick();
         onScanPassFinished();
@@ -1163,6 +1168,21 @@ public abstract class Module extends ConfigUtils {
     @Nullable
     protected Item[] getRequiredItems(BlockPos pos) {
         return null;
+    }
+
+    public void releaseWorld() {
+        resetScanState();
+        previousScope = null;
+        iteratorManager.setSectionFilter(null);
+        iteratorManager.markNeedsRebuild();
+        level = null;
+        player = null;
+        connection = null;
+        gameMode = null;
+        hitResult = null;
+        blockHitResult = null;
+        currentGuiInfo = null;
+        pendingHighlights.clear();
     }
 
     public void resetScanState() {

@@ -30,7 +30,8 @@ public final class PrefetchGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        if (!GTFilter.enabled("prefetch")) return;
+        boolean sneak = GTFilter.enabled("sneak") && !GTFilter.enabled("prefetch");
+        if (!sneak && !GTFilter.enabled("prefetch")) return;
         try (TestSingleplayerContext sp = GT.newWorld(context)) {
             GT.clearArena(sp, MIN.getX() - 4, MIN.getZ() - 4, MAX.getX() + 4, MAX.getZ() + 4, 70);
             // 站在两排方块前面正中间：最远的一格也在生存模式的距离（4.5 格）以内
@@ -61,6 +62,11 @@ public final class PrefetchGameTest implements FabricClientGameTest {
             });
             GT.waitSchematicBlock(context, MIN, expected(MIN).getBlock());
             context.waitFor(client -> client.player.getInventory().getItem(9 + MATERIALS.length - 1).getCount() == 64, 200);
+            if (sneak) {
+                context.waitFor(c -> c.player.tickCount >= 105, 200);
+                context.runOnClient(c -> c.options.keyShift.setDown(true));
+                context.waitFor(c -> c.player.isShiftKeyDown(), 30);
+            }
             context.waitTicks(10);
             int total = (MAX.getX() - MIN.getX() + 1) * (MAX.getY() - MIN.getY() + 1) * (MAX.getZ() - MIN.getZ() + 1);
             context.runOnClient(client -> {
@@ -83,8 +89,12 @@ public final class PrefetchGameTest implements FabricClientGameTest {
             if (!wrong.isEmpty()) throw new AssertionError("[prefetch] " + wrong.size() + " wrong blocks, e.g. " + wrong.subList(0, Math.min(5, wrong.size())));
             if (clicks.length < MATERIALS.length) throw new AssertionError("[prefetch] only " + clicks.length + " swaps for " + MATERIALS.length + " materials");
             if (batches > 3) throw new AssertionError("[prefetch] items were swapped in one by one: " + batches + " ticks with swaps " + Arrays.toString(clicks));
-            GT.log("[prefetch] OK");
+            if (sneak && !sp.getServer().computeOnServer(s ->
+                    s.getPlayerList().getPlayers().getFirst().isShiftKeyDown()))
+                throw new AssertionError("server lost sneak");
+            GT.log("[prefetch] OK sneak=" + sneak);
         } finally {
+            if (sneak) context.runOnClient(c -> c.options.keyShift.setDown(false));
             GT.removeAllPlacements(context);
             context.runOnClient(client -> GT.disableAll());
         }

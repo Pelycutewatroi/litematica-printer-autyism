@@ -80,6 +80,10 @@ public class IteratorManager {
     private boolean dirtyIterator;
     // 层范围与工作范围无交集：本轮不迭代任何方块
     private boolean emptyBox;
+    private boolean slicePaused;
+    private int selectionBoundary;
+
+    public boolean slicePaused() { return slicePaused; }
 
     public IteratorManager() {
         this.needsRebuild = true;
@@ -131,7 +135,13 @@ public class IteratorManager {
 
         SelectionType selectionType = selectionTypeObj instanceof SelectionType s ? s : null;
 
-        boolean needRebuild = this.box == null
+        int boundary = selectionType == SelectionType.LITEMATICA_SELECTION_ABOVE_PLAYER
+                ? (int) Math.ceil(player.getY()) : selectionType == SelectionType.LITEMATICA_SELECTION_BELOW_PLAYER
+                ? (int) Math.floor(player.getY()) : 0;
+        boolean needRebuild = needsRebuild || this.box == null
+                || boundary != selectionBoundary
+                || Double.compare(this.effectiveRange, effectiveRange) != 0
+                || shapeType != Configs.Core.ITERATOR_SHAPE.getOptionListValue()
                 || !this.box.equals(lastBox)
                 || lastEyePos == null
                 || !lastEyePos.closerThan(eyeBP, effectiveRange * 0.4)
@@ -148,6 +158,7 @@ public class IteratorManager {
                 || !java.util.Objects.equals(layerClamp, lastLayerClamp);
 
         if (needRebuild) {
+            selectionBoundary = boundary;
             lastEyePos = eyeBP;
             lastExpandRange = currentRange;
             lastLayerMin = layerMin;
@@ -286,6 +297,13 @@ public class IteratorManager {
      */
     @Nullable
     public BlockPos next() {
+        return next(Long.MAX_VALUE);
+    }
+
+    // A run of rejected positions can span many ticks. Preserve the raw cursor.
+    @Nullable
+    public BlockPos next(long deadline) {
+        slicePaused = false;
         if (box == null || emptyBox) return null;
 
         if (cachedIterator == null) {
@@ -296,7 +314,12 @@ public class IteratorManager {
         // 盒子只在移动较远时重建，距离判定必须用实时眼睛位置，否则跳跃后会尝试够不着的方块（服务端拒绝 → 幽灵方块）
         Vec3 liveEyePos = PrinterBox.client.player != null ? PrinterBox.client.player.getEyePosition() : eyePos;
 
+        int examined = 0;
         while (cachedIterator.hasNext()) {
+            if (deadline != Long.MAX_VALUE && ++examined % 128 == 0 && System.nanoTime() >= deadline) {
+                slicePaused = true;
+                return null;
+            }
             BlockPos pos = cachedIterator.next();
             if (pos == null) continue;
 

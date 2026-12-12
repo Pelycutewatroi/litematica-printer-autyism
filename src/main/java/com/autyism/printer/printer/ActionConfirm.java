@@ -299,6 +299,10 @@ public final class ActionConfirm {
         }
     }
 
+    public static void releaseWorld() {
+        sync(null);
+    }
+
     public static void reset() {
         PENDING.clear();
     }

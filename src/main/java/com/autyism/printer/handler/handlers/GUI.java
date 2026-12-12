@@ -177,13 +177,14 @@ public class GUI extends Module {
             rangeDirty = false;
         }
 
-        long deadline = System.currentTimeMillis() + SCAN_BUDGET_MS;
+        long deadline = System.nanoTime() + SCAN_BUDGET_MS * 1_000_000L;
         BlockPos pos;
-        while ((pos = iteratorManager.next()) != null) {
+        while ((pos = iteratorManager.next(deadline)) != null) {
             countPosition(pos);
-            if (System.currentTimeMillis() >= deadline) return;
+            if (System.nanoTime() >= deadline) return;
         }
 
+        if (iteratorManager.slicePaused()) return;
         finishScan();
         lastScanBox = scanBox;
         rangeScanDoneTick = now;
@@ -200,6 +201,12 @@ public class GUI extends Module {
 
     @Nullable
     private net.minecraft.client.multiplayer.ClientLevel lastLevel;
+
+    @Override
+    public void releaseWorld() {
+        super.releaseWorld();
+        lastLevel = null;
+    }
 
     @Override
     public void resetScanState() {

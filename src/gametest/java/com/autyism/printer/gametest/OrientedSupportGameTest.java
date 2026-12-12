@@ -73,21 +73,24 @@ public final class OrientedSupportGameTest implements FabricClientGameTest {
         return Blocks.AIR.defaultBlockState();
     }
 
-    /**
-     * 打印机用假视角时只该改真正带视角的移动包（Rot / PosRot）。Pos（只报坐标）和 StatusOnly（只报落地状态）
-     * 必须原样发出去：以前它们也会被改造成 PosRot，StatusOnly 没有坐标（构造时 0,0,0）就变成“传送到原点”，
-     * 落地 / 起跳时服务端把玩家拉回去，表现为相机猛跳、人动不了、跳下去像卡住一样慢慢落。
-     */
+    /** Từ fix11, gói có thể mang thêm góc nhìn nhưng không được thêm hoặc đổi tọa độ. */
     private static void checkMovePacketRewrite() {
         PlayerLook saved = ActionManager.INSTANCE.look;
         try {
             ActionManager.INSTANCE.look = new PlayerLook(90.0F, 20.0F);
             ServerboundMovePlayerPacket pos = new ServerboundMovePlayerPacket.Pos(1.0D, 2.0D, 3.0D, true, false);
             Packet<?> fixedPos = PacketUtils.getFixedPacket(pos);
-            if (fixedPos != pos) throw new AssertionError("Pos 被改写了: " + fixedPos.getClass());
+            if (!(fixedPos instanceof ServerboundMovePlayerPacket.PosRot moved)
+                    || !moved.hasPosition() || moved.getX(0) != 1 || moved.getY(0) != 2 || moved.getZ(0) != 3
+                    || !moved.isOnGround() || moved.horizontalCollision()
+                    || moved.getYRot(0) != 90 || moved.getXRot(0) != 20)
+                throw new AssertionError("Pos lost coordinates, flags or rotation");
 
-            ServerboundMovePlayerPacket status = new ServerboundMovePlayerPacket.StatusOnly(true, false);
-            if (PacketUtils.getFixedPacket(status) != status) throw new AssertionError("StatusOnly 被改写了");
+            ServerboundMovePlayerPacket status = new ServerboundMovePlayerPacket.StatusOnly(false, true);
+            if (!(PacketUtils.getFixedPacket(status) instanceof ServerboundMovePlayerPacket.Rot turn)
+                    || turn.hasPosition() || turn.isOnGround() || !turn.horizontalCollision()
+                    || turn.getYRot(0) != 90 || turn.getXRot(0) != 20)
+                throw new AssertionError("StatusOnly gained coordinates or lost flags/rotation");
 
             ServerboundMovePlayerPacket rot = new ServerboundMovePlayerPacket.Rot(0.0F, 0.0F, true, false);
             Packet<?> fixedRot = PacketUtils.getFixedPacket(rot);

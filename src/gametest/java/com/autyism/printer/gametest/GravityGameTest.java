@@ -83,6 +83,13 @@ public final class GravityGameTest implements FabricClientGameTest {
             ctx.waitTicks(45);
             if (!get(sp, TARGET).isAir() || !get(sp, TARGET.below()).isAir())
                 throw new AssertionError("placed without support");
+            for (var unsafe : List.of(Blocks.WATER, Blocks.SHORT_GRASS)) {
+                if (unsafe == Blocks.SHORT_GRASS) put(sp, TARGET.below(2), Blocks.DIRT.defaultBlockState());
+                put(sp, TARGET.below(), unsafe.defaultBlockState());
+                ctx.waitTicks(15);
+                if (!get(sp, TARGET).isAir() || !get(sp, TARGET.below()).is(unsafe))
+                    throw new AssertionError("unsupported on " + unsafe);
+            }
             put(sp, TARGET.below(), STONE);
             GT.waitServer(ctx, () -> get(sp, TARGET).is(Blocks.GRAVEL), 100, "support added");
             ctx.runOnClient(c -> GT.disableAll());

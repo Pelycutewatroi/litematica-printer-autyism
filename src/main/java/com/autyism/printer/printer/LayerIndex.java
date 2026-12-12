@@ -127,7 +127,7 @@ public final class LayerIndex implements LoadedColumns.Listener {
             refreshIndex = 0;
         }
         // 定期复查：每 tick 复查两列（被直接改过的投影、实体挡住后又走开了……迟早会被纠正）
-        for (int i = 0; dirty.isEmpty() && i < 2 && refreshIndex < refresh.size(); i++) {
+        if (dirty.isEmpty() && refreshIndex < refresh.size()) {
             long key = refresh.getLong(refreshIndex++);
             if (data.containsKey(key)) dirty.add(key);
         }

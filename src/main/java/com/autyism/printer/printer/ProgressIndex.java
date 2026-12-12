@@ -186,7 +186,7 @@ public final class ProgressIndex implements LoadedColumns.Listener {
     public void processRow(int sectionY, long budgetNanos) {
         LongOpenHashSet row = rows.get(sectionY);
         if (row == null || rowDirty.get(sectionY) == 0) return;
-        // Snapshot at most one slice. Removing from dirty does not mutate rows.
+        // Walk the row without allocating a copy for every partial pass.
         long deadline = System.nanoTime() + budgetNanos;
         int processed = 0;
         for (LongIterator it = row.iterator(); it.hasNext() && processed < 16; ) {
@@ -194,7 +194,8 @@ public final class ProgressIndex implements LoadedColumns.Listener {
             if (!dirty.contains(key)) continue;
             unmarkDirty(key);
             compute(key);
-            if (++processed > 0 && System.nanoTime() >= deadline) break;
+            processed++;
+            if (System.nanoTime() >= deadline) break;
         }
     }
 

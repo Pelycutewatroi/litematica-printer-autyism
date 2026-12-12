@@ -118,10 +118,13 @@ public class ActionManager {
                 || player.tickCount - queuedTick > 20 || player.tickCount < queuedTick) return false;
         if (wanted == null || workPos == null) return true;
         ClientLevel level = Reference.MINECRAFT.level;
-        if (level == null || !level.hasChunkAt(target) || !level.hasChunkAt(workPos)
+        if (!Configs.Print.ENABLED.getBooleanValue() || !Configs.Core.WORK_SWITCH.getBooleanValue()
+                || level == null || !level.hasChunkAt(target) || !level.hasChunkAt(workPos)
                 || level.getBlockState(workPos) != before || level.getBlockState(target) != clickedState
                 || fi.dy.masa.litematica.world.SchematicWorldHandler.getSchematicWorld() == null
                 || LitematicaUtils.getBlockState(workPos) != wanted
+                || (player.tickCount != queuedTick && (!LitematicaUtils.isSchematicBlock(workPos)
+                || !com.autyism.printer.handler.ModuleManager.PRINT.inPrintSelection(workPos)))
                 || InventoryUtils.inventorySwapSettling(player)) return false;
         return !before.canBeReplaced() || !GravityPlacement.applies(wanted)
                 || GravityPlacement.valid(level, player, workPos, wanted, player.getMainHandItem(),
@@ -274,70 +277,70 @@ public class ActionManager {
             setShift(player, false);
         }
         try {
-        MultiPlayerGameModeExtension gameModeExtension = (MultiPlayerGameModeExtension) Reference.MINECRAFT.gameMode;
-        if (gameModeExtension != null) {
-            boolean localPrediction = !Configs.Placement.PRINT_USE_PACKET.getBooleanValue() && !predictionIneffective(player);
-            // 放新方块之前这一格的样子：放完客户端还是没变，说明客户端的预测被关掉了（见 predictionIneffective）
-            net.minecraft.world.level.block.state.BlockState placeBefore = localPrediction && workPos != null
-                    ? player.level().getBlockState(workPos) : null;
-            BlockHitResult blockHitResult = new BlockHitResult(hitVec, side, target, false);
-            if (DEBUG_LOOK) {
-                System.out.println("[printer-use] target=" + target.toShortString() + " hand=" + player.getMainHandItem().getItem()
-                        //? if <1.21.5 {
-                        /*+ " slot=" + player.getInventory().selected + " stateId=" + player.inventoryMenu.getStateId()
-                        *///?} else
-                        + " slot=" + player.getInventory().getSelectedSlot() + " stateId=" + player.inventoryMenu.getStateId()
-                        + " tick=" + player.tickCount);
-            }
-            // 手上的物品和数量（用完最后一个以后手上是空的，所以先记下来）：看客户端这次有没有自己扣掉一个
-            net.minecraft.world.item.ItemStack handBefore = player.getMainHandItem();
-            net.minecraft.world.item.Item usedItem = handBefore.getItem();
-            int countBefore = handBefore.getCount();
-            // 手上那一组是同一个对象，放完最后一个以后它自己就成了空的：先记下放之前是不是空手
-            boolean hadItem = !handBefore.isEmpty();
-            usePacketsThisTick++;
-            long sendStart = TickTrace.ENABLED ? System.nanoTime() : 0;
-            // fix12: vanilla dự đoán hướng khối (cầu thang, lò, ...) theo yRot của client, còn server lấy từ gói di chuyển
-            // (góc aim). Đặt yRot = aim trong đúng lúc đặt để dự đoán khớp server, rồi khôi phục ngay.
-            float syncYaw = player.getYRot();
-            float syncPitch = player.getXRot();
-            if (look != null) {
-                player.setYRot(look.yaw());
-                player.setXRot(look.pitch());
-            }
-            try {
-            if (exactRail != null && workPos != null) {
-                // 服务端也有 ALE：这节铁轨直接放成投影里的形状（见 AleRails）
-                MultiPlayerGameModeExtension gm = gameModeExtension;
-                com.autyism.printer.compat.AleRails.place(workPos, exactRail,
-                        () -> gm.litematica_printer$useItemOn(localPrediction, InteractionHand.MAIN_HAND, blockHitResult));
-            } else {
-                gameModeExtension.litematica_printer$useItemOn(localPrediction, InteractionHand.MAIN_HAND, blockHitResult);
-            }
-            } finally {
-                player.setYRot(syncYaw);
-                player.setXRot(syncPitch);
-            }
-            if (TickTrace.ENABLED) {
-                TickTrace.sendNanos += System.nanoTime() - sendStart;
-                TickTrace.action();
-            }
-            if (placeBefore != null && placeBefore.canBeReplaced()) {
-                notePrediction(player, player.level().getBlockState(workPos) != placeBefore);
-            }
-            net.minecraft.world.item.ItemStack handAfter = player.getMainHandItem();
-            boolean consumedLocally = hadItem
-                    && (handAfter.isEmpty() ? countBefore == 1 : handAfter.is(usedItem) && handAfter.getCount() < countBefore);
-            // 记下这次动作的序号：服务端确认之前不再碰这个格子（见 ActionConfirm）
-            if (Reference.MINECRAFT.level instanceof com.autyism.printer.utils.PacketUtils.SequenceExtension seq) {
-                ActionConfirm.sent(Reference.MINECRAFT.level, target, side, seq.litematica_printer3$currentSequence(), player.tickCount,
-                        usedItem, consumedLocally);
-                // 用协议放的：确认回来后看服务端是不是照着放了（服务端不认协议就改回转头放置）
-                if (useProtocol && workPos != null && protocolWanted != null) {
-                    ServerProtocol.sent(workPos, seq.litematica_printer3$currentSequence(), player.tickCount, protocolWanted, protocolProbe);
+            MultiPlayerGameModeExtension gameModeExtension = (MultiPlayerGameModeExtension) Reference.MINECRAFT.gameMode;
+            if (gameModeExtension != null) {
+                boolean localPrediction = !Configs.Placement.PRINT_USE_PACKET.getBooleanValue() && !predictionIneffective(player);
+                // 放新方块之前这一格的样子：放完客户端还是没变，说明客户端的预测被关掉了（见 predictionIneffective）
+                net.minecraft.world.level.block.state.BlockState placeBefore = localPrediction && workPos != null
+                        ? player.level().getBlockState(workPos) : null;
+                BlockHitResult blockHitResult = new BlockHitResult(hitVec, side, target, false);
+                if (DEBUG_LOOK) {
+                    System.out.println("[printer-use] target=" + target.toShortString() + " hand=" + player.getMainHandItem().getItem()
+                            //? if <1.21.5 {
+                            /*+ " slot=" + player.getInventory().selected + " stateId=" + player.inventoryMenu.getStateId()
+                            *///?} else
+                            + " slot=" + player.getInventory().getSelectedSlot() + " stateId=" + player.inventoryMenu.getStateId()
+                            + " tick=" + player.tickCount);
+                }
+                // 手上的物品和数量（用完最后一个以后手上是空的，所以先记下来）：看客户端这次有没有自己扣掉一个
+                net.minecraft.world.item.ItemStack handBefore = player.getMainHandItem();
+                net.minecraft.world.item.Item usedItem = handBefore.getItem();
+                int countBefore = handBefore.getCount();
+                // 手上那一组是同一个对象，放完最后一个以后它自己就成了空的：先记下放之前是不是空手
+                boolean hadItem = !handBefore.isEmpty();
+                usePacketsThisTick++;
+                long sendStart = TickTrace.ENABLED ? System.nanoTime() : 0;
+                // fix12: vanilla dự đoán hướng khối (cầu thang, lò, ...) theo yRot của client, còn server lấy từ gói di chuyển
+                // (góc aim). Đặt yRot = aim trong đúng lúc đặt để dự đoán khớp server, rồi khôi phục ngay.
+                float syncYaw = player.getYRot();
+                float syncPitch = player.getXRot();
+                if (look != null) {
+                    player.setYRot(look.yaw());
+                    player.setXRot(look.pitch());
+                }
+                try {
+                    if (exactRail != null && workPos != null) {
+                        // 服务端也有 ALE：这节铁轨直接放成投影里的形状（见 AleRails）
+                        MultiPlayerGameModeExtension gm = gameModeExtension;
+                        com.autyism.printer.compat.AleRails.place(workPos, exactRail,
+                                () -> gm.litematica_printer$useItemOn(localPrediction, InteractionHand.MAIN_HAND, blockHitResult));
+                    } else {
+                        gameModeExtension.litematica_printer$useItemOn(localPrediction, InteractionHand.MAIN_HAND, blockHitResult);
+                    }
+                } finally {
+                    player.setYRot(syncYaw);
+                    player.setXRot(syncPitch);
+                }
+                if (TickTrace.ENABLED) {
+                    TickTrace.sendNanos += System.nanoTime() - sendStart;
+                    TickTrace.action();
+                }
+                if (placeBefore != null && placeBefore.canBeReplaced()) {
+                    notePrediction(player, player.level().getBlockState(workPos) != placeBefore);
+                }
+                net.minecraft.world.item.ItemStack handAfter = player.getMainHandItem();
+                boolean consumedLocally = hadItem
+                        && (handAfter.isEmpty() ? countBefore == 1 : handAfter.is(usedItem) && handAfter.getCount() < countBefore);
+                // 记下这次动作的序号：服务端确认之前不再碰这个格子（见 ActionConfirm）
+                if (Reference.MINECRAFT.level instanceof com.autyism.printer.utils.PacketUtils.SequenceExtension seq) {
+                    ActionConfirm.sent(Reference.MINECRAFT.level, target, side, seq.litematica_printer3$currentSequence(), player.tickCount,
+                            usedItem, consumedLocally);
+                    // 用协议放的：确认回来后看服务端是不是照着放了（服务端不认协议就改回转头放置）
+                    if (useProtocol && workPos != null && protocolWanted != null) {
+                        ServerProtocol.sent(workPos, seq.litematica_printer3$currentSequence(), player.tickCount, protocolWanted, protocolProbe);
+                    }
                 }
             }
-        }
         } finally {
             if (useShift != wasSneak) setShift(player, wasSneak);
         }
@@ -532,6 +535,15 @@ public class ActionManager {
         this.deliveredLook = null;
         this.lastSentFakeLook = null;
         this.aimRequestTick = -1;
+    }
+
+    public void releaseWorld() {
+        resetQueue();
+        predictionLevel = null;
+        serverHeadDir = null;
+        headMarkerSent = restorePending = fakeLookOutstanding = false;
+        aimHoldTick = aimRequestTick = usePacketsTick = -1;
+        deliveredLook = lastSentFakeLook = null;
     }
 
     public void clearQueue() {

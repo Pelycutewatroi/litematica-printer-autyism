@@ -73,6 +73,38 @@ public final class Fix18GameTest implements FabricClientGameTest {
                     .noneMatch(a -> a.stats().layer() == far.getY())), "no false completion");
             ctx.runOnClient(c -> GT.disableAll());
             put(sp, TARGET, AIR);
+            // Switch modes during an active pass without resetting the printer via GT.enablePrint.
+            var upper = TARGET.above();
+            GT.setSchematicStable(ctx, TARGET, upper, p -> STONE);
+            ctx.runOnClient(c -> {
+                Configs.Print.PLACE_IN_AIR.setBooleanValue(true);
+                GT.enablePrint();
+                var range = DataManager.getRenderLayerRange();
+                range.setAxis(Direction.Axis.Y);
+                range.setLayerMode(LayerMode.SINGLE_LAYER);
+                range.setLayerSingle(65);
+            });
+            ctx.waitTicks(30);
+            check(get(sp, TARGET) == STONE && get(sp, upper).isAir(), "single respects Y");
+            ctx.runOnClient(c -> {
+                var range = DataManager.getRenderLayerRange();
+                range.setLayerMode(LayerMode.LAYER_RANGE);
+                range.setLayerRangeMax(66);
+                range.setLayerRangeMin(66);
+                range.setLayerRangeMax(66);
+            });
+            put(sp, TARGET, AIR);
+            ctx.waitTicks(30);
+            check(get(sp, upper) == STONE && get(sp, TARGET).isAir(), "range after single");
+            ctx.runOnClient(c -> DataManager.getRenderLayerRange().setLayerMode(LayerMode.ALL));
+            ctx.waitTicks(60);
+            check(get(sp, TARGET) == STONE, "revisit in ALL");
+            ctx.runOnClient(c -> {
+                GT.disableAll();
+                Configs.Print.PLACE_IN_AIR.setBooleanValue(false);
+            });
+            put(sp, upper, AIR);
+            put(sp, TARGET, AIR);
             BlockState anvil = Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, Direction.SOUTH);
             GT.setSchematicStable(ctx, TARGET.below(), TARGET,
                     p -> p.equals(TARGET) ? anvil : Blocks.DIRT.defaultBlockState());

@@ -39,6 +39,22 @@ public final class PrinterBenchmark {
         if (ActionManager.INSTANCE.target != null) queued = 1;
     }
 
+    private static int sections() {
+        var index = ModuleManager.PRINT.loadedProgressIndex();
+        try {
+            var field = index.getClass().getDeclaredField("sections");
+            field.setAccessible(true);
+            return ((java.util.Map<?, ?>) field.get(index)).size();
+        } catch (ReflectiveOperationException ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
+    private static long retained() {
+        System.gc(); // Test client only, strictly outside the sampling interval.
+        return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed() / 1048576;
+    }
+
     private static String percentiles(long[] data) {
         Arrays.sort(data, 0, samples);
         return data[(samples - 1) / 2] / 1000 + "/" + data[(samples * 95 - 1) / 100] / 1000
@@ -61,6 +77,7 @@ public final class PrinterBenchmark {
                 });
                 GT.setSchematicStable(ctx, min, new BlockPos(216, 66, 201),
                         p -> p.getX() <= 203 || distant && p.equals(far) ? STONE : AIR);
+                long heapBefore = retained();
                 ctx.runOnClient(c -> {
                     Configs.Print.PLACE_IN_AIR.setBooleanValue(true);
                     samples = queued = 0;
@@ -75,6 +92,9 @@ public final class PrinterBenchmark {
                     GT.disableAll();
                 });
                 double seconds = (System.nanoTime() - wall) / 1e9;
+                long heapAfter = retained();
+                int cached = ctx.computeOnClient(c -> sections());
+                GT.log("[memory] round=" + round + " heap_mib=" + heapBefore + "->" + heapAfter + " sections=" + cached);
                 int missing = GT.mismatches(sp, distant ? min.above() : min, max, p -> STONE).size();
                 int total = distant ? 18 : 27;
                 if (samples == 0) throw new AssertionError("no printer ticks");
@@ -89,5 +109,8 @@ public final class PrinterBenchmark {
             ctx.runOnClient(c -> GT.disableAll());
             TestSchematicRegion.clear();
         }
+        int remaining = ctx.computeOnClient(c -> sections());
+        GT.log("[memory] after close sections=" + remaining);
+        if (!GTFilter.enabled("baseline") && remaining != 0) throw new AssertionError("world retained");
     }
 }

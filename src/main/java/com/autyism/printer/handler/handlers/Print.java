@@ -229,8 +229,8 @@ public class Print extends Module {
     }
 
     @Override
-    protected Object scanScope() {
-        return Arrays.asList(level, SchematicWorldHandler.getSchematicWorld(), LitematicaUtils.renderLayerKey(),
+    protected Object scanScope(List<PrinterBox> areas) {
+        return Arrays.asList(areas, level, SchematicWorldHandler.getSchematicWorld(), LitematicaUtils.renderLayerKey(),
                 Configs.Print.PRINT_SELECTION_TYPE.getOptionListValue(), isLayeredMode(), isWholeLayerRule());
     }
 
@@ -402,6 +402,7 @@ public class Print extends Module {
 
     /** 客户端世界里的方块变了（BlockChangeHub） */
     public void onClientBlockChanged(BlockPos pos) {
+        if (memoPos == pos.asLong()) memoLevel = null;
         layerIndex.blockChanged(pos);
         com.autyism.printer.printer.PrintReport.INSTANCE.blockChanged(pos);
         com.autyism.printer.printer.CrafterSlots.blockChanged(pos);
@@ -1382,7 +1383,7 @@ public class Print extends Module {
 
     @Override
     protected boolean layerWaitingFar() {
-        return waitingFarPos != null;
+        return getWaitingFarPos() != null;
     }
 
     @Override
@@ -1400,6 +1401,13 @@ public class Print extends Module {
     protected String debugExtra() {
         return " adjust=" + (adjustPos == null ? null : adjustPos.toShortString()) + " noEffect=" + adjustNoEffect
                 + " layerIndex=" + layerIndex + " layerWait=[" + debugLayerWait() + "]";
+    }
+
+    @Override
+    public void releaseWorld() {
+        super.releaseWorld();
+        loadedIndex.clear();
+        debugResetDiag();
     }
 
     @Override

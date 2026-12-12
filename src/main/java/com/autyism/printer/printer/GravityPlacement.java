@@ -2,6 +2,7 @@ package com.autyism.printer.printer;
 
 import com.autyism.printer.printer.action.Action;
 import com.autyism.printer.utils.BlockUtils;
+import com.autyism.printer.utils.PlayerUtils;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -35,6 +36,7 @@ public final class GravityPlacement {
                                 ItemStack stack, BlockHitResult hit) {
         if (!supported(level, pos, player.tickCount) || !level.hasChunkAt(hit.getBlockPos())
                 || !stack.is(wanted.getBlock().asItem())) return false;
+        if (player.getEyePosition().distanceTo(hit.getLocation()) > PlayerUtils.interactionLimit(player)) return false;
         BlockPlaceContext context = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit) {
             @Override
             public Direction getHorizontalDirection() {
@@ -64,7 +66,7 @@ public final class GravityPlacement {
             for (var part : shape.toAabbs()) {
                 double extent = face.getAxis().choose(part.getXsize(), part.getYsize(), part.getZsize());
                 Vec3 point = part.getCenter().add(Vec3.atLowerCornerOf(clicked)).add(normal.scale(extent * .5));
-                if (eye.subtract(point).dot(normal) <= 0 || eye.distanceTo(point) > com.autyism.printer.utils.PlayerUtils.interactionLimit(player)) continue;
+                if (eye.subtract(point).dot(normal) <= 0 || eye.distanceTo(point) > PlayerUtils.interactionLimit(player)) continue;
                 var hit = shape.clip(eye, point.subtract(normal.scale(.001)), clicked);
                 if (hit == null || hit.getDirection() != face || !valid(level, player, pos, wanted, stack, hit)) continue;
                 Vec3 offset = hit.getLocation().subtract(Vec3.atCenterOf(clicked)).scale(2).subtract(normal);
