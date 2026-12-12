@@ -111,7 +111,7 @@ public final class LayerIndex implements LoadedColumns.Listener {
     /** 每 tick 调用一次（投影的方块框、渲染层……变了就从头算；换了一层时已加载的区块列不用重新找） */
     public void tick(ClientLevel level, WorldSchematic schematic, int layer, List<PrinterBox> boxes, Object signature,
                      int centerX, int centerZ, int range, long budgetNanos) {
-        Object sig = java.util.Arrays.asList(boxes, signature);
+        Object sig = java.util.Arrays.asList(level, schematic, boxes, signature);
         if (columns == null || !Objects.equals(sig, this.signature)) {
             clear();
             this.layer = layer;
@@ -127,7 +127,7 @@ public final class LayerIndex implements LoadedColumns.Listener {
             refreshIndex = 0;
         }
         // 定期复查：每 tick 复查两列（被直接改过的投影、实体挡住后又走开了……迟早会被纠正）
-        for (int i = 0; i < 2 && refreshIndex < refresh.size(); i++) {
+        for (int i = 0; dirty.isEmpty() && i < 2 && refreshIndex < refresh.size(); i++) {
             long key = refresh.getLong(refreshIndex++);
             if (data.containsKey(key)) dirty.add(key);
         }
@@ -152,7 +152,7 @@ public final class LayerIndex implements LoadedColumns.Listener {
     /** 当场把等着重算的列算掉一部分（判断整层时用） */
     private void process(long budgetNanos) {
         long deadline = System.nanoTime() + budgetNanos;
-        while (!dirty.isEmpty() && System.nanoTime() < deadline) {
+        for (int n = 0; n < 128 && !dirty.isEmpty() && (n == 0 || System.nanoTime() < deadline); n++) {
             compute(dirty.removeFirstLong());
         }
     }

@@ -13,6 +13,7 @@
     "ClientHeldSlotDebugMixin",
     "SlotDedupeMixin",
     "ProfileMixin",
+    "PrinterTickProfileMixin",
     "ProfilePlaceMixin",
     "ProfileSendMixin"
   ],

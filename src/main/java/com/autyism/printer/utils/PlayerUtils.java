@@ -48,9 +48,15 @@ public class PlayerUtils {
             // 不减的话，离得刚好的方块中心已超出服务端距离，放置会被撤回（E2E：打印机反复放 (919,64,705)，服务端拒绝）
             // 服务端的交互距离是原版值（生存 4.5，创造 5），客户端读到的属性可能更大（打印机会去够服务端拒绝的方块）：
             // 这里不信客户端属性，最多按 5 算，再 +1（服务端的额外距离）并减去 0.87（中心 vs 最近点）
-            return Math.min(client.player.blockInteractionRange(), 5.0) + 1 - 0.87;
+            // The integrated server can explicitly grant reach via its attribute (ReachHelper).
+            return interactionLimit(client.player) + 1 - 0.87;
         }
         return defaultRange;
+    }
+
+    public static double interactionLimit(LocalPlayer player) {
+        double reach = player.blockInteractionRange();
+        return client.hasSingleplayerServer() ? reach : Math.min(reach, 5.0);
     }
 
     public static boolean isWithinBlockInteractionRange(LocalPlayer player, BlockPos blockPos, double additionalRange) {

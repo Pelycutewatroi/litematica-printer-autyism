@@ -27,20 +27,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class Module extends ConfigUtils {
-    private static final ScheduledExecutorService TIMEOUT_SCHEDULER =
-            Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "Printer-TimeoutGuard");
-                t.setDaemon(true);
-                return t;
-            });
     @Getter
     @Nullable
     public final AtomicReference<PrinterBox> box;
@@ -54,7 +43,7 @@ public abstract class Module extends ConfigUtils {
     @Nullable
     private final ConfigOptionList selectionType;
     private final AtomicReference<Boolean> skipIteration = new AtomicReference<>(false);
-    private final AtomicBoolean timeLimitExceeded = new AtomicBoolean(false);
+
     @Getter
     private final Queue<PendingHighlight> pendingHighlights = new ConcurrentLinkedQueue<>();
     protected Minecraft mc;
@@ -161,6 +150,11 @@ public abstract class Module extends ConfigUtils {
     private void rebuildIteration() {
         List<PrinterBox> areaBoxes = needsAreaCheck() ? getWorkAreaBoxes() : null;
         iteratorManager.setSectionFilter(getSectionFilter());
+        Object scope = scanScope();
+        if (!java.util.Objects.equals(scope, previousScope)) {
+            previousScope = scope;
+            resetScanState();
+        }
         Integer layerClamp = updateLayerClamp(areaBoxes);
         if (iteratorManager.tryBuildBox(player, selectionType != null ? selectionType.getOptionListValue() : null, respectsRenderLayer(),
                 areaBoxes, layerClamp)) {
@@ -194,16 +188,9 @@ public abstract class Module extends ConfigUtils {
         int timeLimitMs = getIterationTimeLimit();
 
         skipIteration.set(false);
-        timeLimitExceeded.set(false);
-
-        // 超时保护
-        ScheduledFuture<?> timeoutTask = null;
-        if (timeLimitMs > 0) {
-            timeoutTask = TIMEOUT_SCHEDULER.schedule(
-                    () -> timeLimitExceeded.set(true),
-                    timeLimitMs, TimeUnit.MILLISECONDS);
-        }
-
+        // Deadline belongs to this pass. A late timer from a previous tick cannot stop it.
+        long deadline = timeLimitMs > 0 ? System.nanoTime() + timeLimitMs * 1_000_000L : Long.MAX_VALUE;
+        int visited = 0;
         try {
             if (scanState == ScanState.WAITING) {
                 BlockPos pos = waitingPos;
@@ -275,7 +262,7 @@ public abstract class Module extends ConfigUtils {
             boolean wholeLayer = layerY != null && isWholeLayerRule();
             int layerSteps = 0;
             while (true) {
-                if (timeLimitExceeded.get()) {
+                if (visited >= 16384 || (visited > 0 && System.nanoTime() >= deadline)) {
                     trace("time-limit");
                     return;
                 }
@@ -285,6 +272,7 @@ public abstract class Module extends ConfigUtils {
                 }
 
                 BlockPos pos = iteratorManager.next();
+                visited++;
                 if (pos == null) {
                     currentCycleItem = null; // 一轮扫描耗尽，重置方块分类
                     // 这一轮手边能放的都放完了：现在才按扫描顺序处理先跳过的格子。一开始换物品就停（换好以后下一轮
@@ -298,7 +286,7 @@ public abstract class Module extends ConfigUtils {
                         passDidWork = true; // 有物品要换：这一轮不算“没事做”，下一 tick 照常重扫（不进入空闲）
                     }
                     for (int i = 0; i < swapDeferred.size(); i++) {
-                        if (timeLimitExceeded.get() || skipIteration.get() || ActionManager.INSTANCE.needWaitModifyLook) break;
+                        if ((i > 0 && System.nanoTime() >= deadline) || skipIteration.get() || ActionManager.INSTANCE.needWaitModifyLook) break;
                         BlockPos deferred = BlockPos.of(swapDeferred.getLong(i));
                         if (!needsWork(deferred)) continue;
                         execPath = "swap";
@@ -391,8 +379,6 @@ public abstract class Module extends ConfigUtils {
                 guiExecuted = executed;
             }
         } finally {
-            if (timeoutTask != null) timeoutTask.cancel(false);
-            timeLimitExceeded.set(false);
             if (traced) {
                 TickTrace.iterNanos += System.nanoTime() - traceStart;
                 TickTrace.inScan = false;
@@ -410,6 +396,13 @@ public abstract class Module extends ConfigUtils {
     /** 分层模式下当前正在打印的层；null = 未启用分层 */
     @Nullable
     private Integer layerY;
+    private boolean startedLayer;
+    private Object previousScope;
+
+    protected Object scanScope() { return null; }
+
+    protected boolean allowLocalPass() { return false; }
+
     private boolean layerPending;
     /** 分层模式下每个格子的放置尝试次数（换层时清空） */
     private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap layerAttempts = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
@@ -429,7 +422,14 @@ public abstract class Module extends ConfigUtils {
     public String debugDecision(BlockPos pos) { return dbgDecisions.get(pos.asLong()); }
     private final java.util.HashMap<Long, int[]> dbgQueuedCount = new java.util.HashMap<>();
     private final java.util.HashMap<Long, String> dbgQueuedInfo = new java.util.HashMap<>();
-    protected void dbgQueued(BlockPos pos, String info) { dbgQueuedCount.computeIfAbsent(pos.asLong(), k -> new int[1])[0]++; dbgQueuedInfo.put(pos.asLong(), info); }
+    protected void dbgQueued(BlockPos pos, String info) {
+        if (dbgQueuedCount.size() >= 8192) {
+            dbgQueuedCount.clear();
+            dbgQueuedInfo.clear();
+        }
+        dbgQueuedCount.computeIfAbsent(pos.asLong(), k -> new int[1])[0]++;
+        dbgQueuedInfo.put(pos.asLong(), info);
+    }
     public String debugQueuedInfo(BlockPos pos) { return dbgQueuedInfo.get(pos.asLong()); }
     public int debugQueuedCount(BlockPos pos) { int[] a = dbgQueuedCount.get(pos.asLong()); return a == null ? 0 : a[0]; }
 
@@ -741,6 +741,7 @@ public abstract class Module extends ConfigUtils {
         boolean rangeGrew = !Double.isNaN(layerRange) && range > layerRange + 0.25;
         if (Double.isNaN(layerRange) || range < layerRange) layerRange = range;
         if (layerY == null || layerY < bounds[0] || layerY > bounds[1] || !java.util.Arrays.equals(areaKey, lastLayerBounds) || rangeGrew) {
+            startedLayer = false;
             layerY = bounds[0];
             layerRange = range;
             layerPending = false;
@@ -808,6 +809,7 @@ public abstract class Module extends ConfigUtils {
         boolean didWork = passDidWork;
         passDidWork = false;
         if (didWork) cycleDidWork = true;
+        if (layerY != null && didWork) startedLayer = true;
         com.autyism.printer.printer.MissingMaterialTracker.getInstance().passFinished(this, passStartTick);
         passStartTick = nowTick();
         onScanPassFinished();
@@ -855,13 +857,18 @@ public abstract class Module extends ConfigUtils {
         // 看门狗只数“范围内有没完成的格子、却一直没有放置尝试”的时间：等玩家走到范围外那部分时不算
         if (!layerPending) layerIdleTicks = 0;
         onLayerPassFinished(layerY, layerDone);
-        boolean nothingPending = !layerPending;
+        // ALL may start above a distant-only gap. Do not announce that gap as complete.
+        // Once a layer has started locally, retain the configured whole-layer ordering.
+        boolean bypassFar = !layerDone && !startedLayer && !layerPending && !layerVerdictPending()
+                && layerWaitingFar() && allowLocalPass() && !ActionConfirm.anyPending(level, nowTick());
+        boolean nothingPending = !layerPending && !bypassFar;
         if (!layerDone && nothingPending && !didWork && throttleWhenIdle()) {
             // 整层判定：范围内的都做完了，在等范围外的部分（玩家走过去）。
             // 判定还没有结论（统计还在算、在等服务端确认）时只歇 1 tick：以前也歇 10 tick，大投影每一层都要白等半秒
             enterIdle(layerVerdictPending() ? 1 : IDLE_RECHECK_TICKS);
         }
-        if (layerDone) {
+        if (layerDone || bypassFar) {
+            startedLayer = false;
             layerIdleTicks = 0;
             layerFailPasses = 0;
             List<PrinterBox> areaBoxes = getWorkAreaBoxes();
@@ -955,6 +962,7 @@ public abstract class Module extends ConfigUtils {
         if (Boolean.getBoolean("ale.debuglayer")) System.out.println("[ALE-LAYER] back from layer " + layerY + " to " + found.getY() + ": missing block at " + found.toShortString());
         dbgReopens++;
         dbgLastReopen = found.toShortString() + " from layer " + layerY;
+        startedLayer = false;
         layerY = found.getY();
         layerPending = false;
         layerFailPasses = 0;
@@ -1159,6 +1167,7 @@ public abstract class Module extends ConfigUtils {
 
     public void resetScanState() {
         idle = false;
+        layerFailPasses = layerIdleTicks = 0;
         reopenedAt.clear();
         lowerCursor = 0;
         lastReopenTick = Integer.MIN_VALUE;
@@ -1166,6 +1175,7 @@ public abstract class Module extends ConfigUtils {
         cycleDidWork = false;
         passStartTick = nowTick();
         layerY = null;
+        startedLayer = false;
         layerRange = Double.NaN;
         layerAttempts.clear();
         layerAttemptRemaining.clear();

@@ -34,7 +34,7 @@ public final class PerfGameTest implements FabricClientGameTest {
         if (!GTFilter.enabled("perf")) return;
         Path src = Path.of(VILLA);
         if (!Files.exists(src)) {
-            GT.log("[perf] schematic missing, skipped");
+            PrinterBenchmark.run(context);
             return;
         }
         List<IConfigBoolean> ale = aleFeatures();

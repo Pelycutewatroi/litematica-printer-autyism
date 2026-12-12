@@ -90,7 +90,7 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
         context.runOnClient(c -> {
             GT.disableAll();
             GT.configureCommon();
-            Configs.Core.WORK_RANGE.setDoubleValue(16.0D);
+            Configs.Core.WORK_RANGE.setDoubleValue(22.0D);
             Configs.Print.PLACE_IN_AIR.setBooleanValue(placeInAir);
             Configs.Print.LAYERED_MODE.setBooleanValue(layered);
             Configs.Core.ITERATION_ORDER.setOptionListValue(order);
@@ -105,7 +105,8 @@ public final class SupportExtensionGameTest implements FabricClientGameTest {
                 server.overworld().setBlock(p, startWorld(p), 2 | 16);
             }
         });
-        fly(context, sp, 907.0, 704.0);
+        // Stand beyond both exposed faces so the entire extension, including the strip, is clickable.
+        fly(context, sp, 916.0, 708.0);
         context.runOnClient(c -> GT.enablePrint());
         int wanted = 0;
         for (BlockPos q : BlockPos.betweenClosed(MIN, MAX)) {

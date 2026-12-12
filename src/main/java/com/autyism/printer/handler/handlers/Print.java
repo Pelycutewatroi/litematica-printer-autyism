@@ -229,6 +229,18 @@ public class Print extends Module {
     }
 
     @Override
+    protected Object scanScope() {
+        return Arrays.asList(level, SchematicWorldHandler.getSchematicWorld(), LitematicaUtils.renderLayerKey(),
+                Configs.Print.PRINT_SELECTION_TYPE.getOptionListValue(), isLayeredMode(), isWholeLayerRule());
+    }
+
+    @Override
+    protected boolean allowLocalPass() {
+        return fi.dy.masa.litematica.data.DataManager.getRenderLayerRange().getLayerMode()
+                == fi.dy.masa.malilib.util.LayerMode.ALL;
+    }
+
+    @Override
     protected boolean isLayeredMode() {
         return Configs.Print.LAYERED_MODE.getBooleanValue();
     }
@@ -580,6 +592,7 @@ public class Print extends Module {
         }
         if (block instanceof BedBlock && required.getValue(BedBlock.PART) == net.minecraft.world.level.block.state.properties.BedPart.HEAD) return false;
         if (!required.canSurvive(level, pos)) return false;
+        if (GravityPlacement.applies(required) && !GravityPlacement.supported(level, pos, player.tickCount)) return false;
         // 打印机已经发现缺这种材料：走过去也放不了，不让它卡住这一层（缺材料的提示里会列出来）
         Item item = block.asItem();
         // 自己没有物品的方块：只有打印机拿别的物品放的那几种能放（末地传送门、活塞头……放不了，和范围内的判断一致）
@@ -657,6 +670,12 @@ public class Print extends Module {
             return true;
         }
 
+        if (GravityPlacement.applies(required) && current.canBeReplaced()
+                && !GravityPlacement.supported(level, blockPos, player.tickCount)) {
+            deferToUpperLayer(blockPos);
+            PrintReport.INSTANCE.note(blockPos, PrintReport.Reason.WAITING);
+            return false;
+        }
         Action action = guide.getAction(ctx);
         dbgNote(blockPos, action == null ? "noAction" : "action:" + action.getClass().getSimpleName());
         if (action == null) {
@@ -939,31 +958,11 @@ public class Print extends Module {
                 }
             }
         }
-        // 下落检查
-        if (Configs.Placement.FALLING_CHECK.getBooleanValue()
-                && ctx.requiredState.getBlock() instanceof FallingBlock) {
-            BlockPos downPos = blockPos.below();
-
-            BlockState downWorld = level.getBlockState(downPos);
-            BlockState downSchematic = ctx.schematic.getBlockState(downPos);
-            if (FallingBlock.isFree(downWorld)) {
-                MessageUtils.setOverlayMessage(
-                        I18n.BLOCK_NO_SUPPORT.getName(ctx.getRequiredBlockName().getString()));
-                addHighlight(blockPos, HighlightType.FAILED);
-                // 计入尝试次数并冷却：分层模式下不会因为这一格永远卡在本层
-                setCooldown(blockPos, ConfigUtils.getPlaceCooldown());
-                notePlacementAttempt(blockPos);
-                return;
-            } else if (!downSchematic.isAir() && downWorld != downSchematic) {
-                // 只有投影里下面本来就有方块、且世界里还不是那个方块时才等待；
-                // 投影下面是空气（例如投影最底层的沙子/铁砧放在地面上）时，世界里有支撑就可以直接放
-                MessageUtils.setOverlayMessage(
-                        I18n.BLOCK_MISMATCH.getName(ctx.getRequiredBlockName().getString()));
-                addHighlight(blockPos, HighlightType.FAILED);
-                setCooldown(blockPos, ConfigUtils.getPlaceCooldown());
-                notePlacementAttempt(blockPos);
-                return;
-            }
+        boolean falling = GravityPlacement.applies(ctx.requiredState) && ctx.currentState.canBeReplaced();
+        if (falling && !GravityPlacement.supported(level, blockPos, player.tickCount)) {
+            deferToUpperLayer(blockPos);
+            PrintReport.INSTANCE.note(blockPos, PrintReport.Reason.WAITING);
+            return;
         }
         Item[] reqItems = action.getRequiredItems(ctx.requiredState.getBlock());
         // 检查是否有待交换的物品
@@ -976,7 +975,8 @@ public class Print extends Module {
         // Block không có hướng (gạch, slab...): cũng chọn mặt khả thi theo mắt và nhắm đúng điểm click,
         // thay vì để server nhìn camera thật (camera hay không trúng mặt đỡ → không đặt)
         boolean freeAim = !Configs.Print.PLACE_IN_AIR.getBooleanValue() && !(action instanceof ClickAction) && action.getPlayerLook() == null;
-        Direction side = (action.isAimWindow() || freeAim) && !Configs.Print.PLACE_IN_AIR.getBooleanValue()
+        Direction side = falling ? GravityPlacement.choose(level, player, blockPos, ctx.requiredState, action)
+                : (action.isAimWindow() || freeAim) && !Configs.Print.PLACE_IN_AIR.getBooleanValue()
                 ? action.getFeasibleSide(level, blockPos, player)
                 : action.getValidSide(level, blockPos);
         dbgNote(blockPos, side == null ? "noSide" : "side:" + side);
@@ -985,7 +985,8 @@ public class Print extends Module {
             // 没有能贴的面（墙上的火把、告示牌、头颅、梯子……要贴的那一格还没放）。那一格这一层马上会放：等它；
             // 在上面几层、或者下面那层已经放弃了、投影里根本没有：现在放不了，不让它卡住这一层。
             // 以前不算尝试、也不放行，每到这一层都要等看门狗（约 4 秒）
-            if (!supportComesThisLayer(blockPos)) deferToUpperLayer(blockPos);
+            if (falling || !supportComesThisLayer(blockPos)) deferToUpperLayer(blockPos);
+            if (falling) PrintReport.INSTANCE.note(blockPos, PrintReport.Reason.WAITING);
             return;
         }
         // 需求 8：放置投影里的潜影盒时，手上潜影盒的内容物必须与投影一致（空盒对空盒，装着东西的必须一模一样）
@@ -1057,7 +1058,7 @@ public class Print extends Module {
             // 潜影盒总是潜行放置：装了 Advanced Shulkerboxes 时不潜行会打开潜影盒界面而不是放下
             useShift = true;
         } else if (action.getShift() == null) {
-            useShift =
+            useShift = (!(action instanceof ClickAction) && player.isShiftKeyDown()) ||
                     (Implementation.isInteractive(
                                             level.getBlockState(blockPos.relative(side)).getBlock())
                                     && (!(action instanceof ClickAction) || level.getBlockState(blockPos).canBeReplaced()))
@@ -1069,6 +1070,7 @@ public class Print extends Module {
         Item usedItem = player.getMainHandItem().getItem();
         dbgQueued(blockPos, action.getClass().getName() + " side=" + side + " shift=" + useShift + " item=" + player.getMainHandItem().getItem() + " sides=" + action.getSides().get(side));
         action.queueAction(blockPos, side, useShift, player);
+        ActionManager.INSTANCE.expectPlacement(ctx.requiredState, ctx.currentState);
         ActionManager.INSTANCE.aimAtClick = action.isAimAtClick() || freeAim;
         ActionManager.INSTANCE.aimWindowYaw = action.getAimWindowYaw();
         lastOutcome = Outcome.QUEUED;
@@ -1403,6 +1405,11 @@ public class Print extends Module {
     @Override
     public void resetScanState() {
         super.resetScanState();
+        memoLevel = null;
+        ctx = null;
+        action = null;
+        lsTotal = lsCorrect = lsWrongState = lsWrongBlock = lsMissing = lsSkipped = 0;
+        shortages.clear();
         announcedLayers.clear();
         announcements.clear();
         watingForWaterPos = null;
@@ -1544,12 +1551,9 @@ public class Print extends Module {
     private boolean cannotPlaceAnyway(BlockPos pos) {
         if (action == null || level == null) return false;
         if (Configs.Print.PRINT_ICE_FOR_WATER.getBooleanValue() && BlockUtils.needsWater(ctx.requiredState)) return false;
-        if (Configs.Placement.FALLING_CHECK.getBooleanValue() && ctx.requiredState.getBlock() instanceof FallingBlock) {
-            BlockPos down = pos.below();
-            BlockState downWorld = level.getBlockState(down);
-            if (FallingBlock.isFree(downWorld)) return true;
-            BlockState downSchematic = ctx.schematic.getBlockState(down);
-            if (!downSchematic.isAir() && downWorld != downSchematic) return true;
+        if (GravityPlacement.applies(ctx.requiredState) && ctx.currentState.canBeReplaced()) {
+            return !GravityPlacement.supported(level, pos, player.tickCount)
+                    || GravityPlacement.choose(level, player, pos, ctx.requiredState, action) == null;
         }
         return action.getValidSide(level, pos) == null;
     }

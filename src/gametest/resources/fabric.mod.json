@@ -10,6 +10,7 @@
       "com.autyism.printer.gametest.E2ERemoteRunner"
     ],
     "fabric-client-gametest": [
+      "com.autyism.printer.gametest.GravityGameTest",
       "com.autyism.printer.gametest.Fix18GameTest",
       "com.autyism.printer.gametest.PrinterFixGameTest",
       "com.autyism.printer.gametest.ContainerPauseGameTest",

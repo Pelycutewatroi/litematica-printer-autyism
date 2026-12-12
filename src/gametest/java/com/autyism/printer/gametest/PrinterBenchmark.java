@@ -1,0 +1,93 @@
+package com.autyism.printer.gametest;
+
+import com.autyism.printer.config.Configs;
+import com.autyism.printer.handler.ModuleManager;
+import com.autyism.printer.printer.ActionManager;
+import com.autyism.printer.printer.TickTrace;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.core.BlockPos;
+
+import java.lang.management.ManagementFactory;
+import java.util.Arrays;
+import java.util.Locale;
+
+import static com.autyism.printer.gametest.Fix18GameTest.*;
+
+public final class PrinterBenchmark {
+    private static final com.sun.management.ThreadMXBean CPU =
+            (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+    private static final long[] scan = new long[512], tick = new long[512];
+    private static long start, allocated, cpu, bytes, nanos, peak;
+    private static int samples, queued;
+    private static boolean active;
+
+    public static void begin() {
+        if (!active) return;
+        TickTrace.reset();
+        allocated = CPU.getCurrentThreadAllocatedBytes();
+        cpu = CPU.getCurrentThreadCpuTime();
+        start = System.nanoTime();
+    }
+
+    public static void end() {
+        if (!active || samples >= tick.length) return;
+        tick[samples] = System.nanoTime() - start;
+        scan[samples++] = TickTrace.iterNanos;
+        nanos += CPU.getCurrentThreadCpuTime() - cpu;
+        bytes += CPU.getCurrentThreadAllocatedBytes() - allocated;
+        peak = Math.max(peak, Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory());
+        if (ActionManager.INSTANCE.target != null) queued = 1;
+    }
+
+    private static String percentiles(long[] data) {
+        Arrays.sort(data, 0, samples);
+        return data[(samples - 1) / 2] / 1000 + "/" + data[(samples * 95 - 1) / 100] / 1000
+                + "/" + data[(samples * 99 - 1) / 100] / 1000;
+    }
+
+    // Một lượt làm nóng và hai lượt đo khối 3x3x3 trong cùng số tick.
+    static void run(ClientGameTestContext ctx) {
+        if (!TickTrace.ENABLED) throw new AssertionError("benchmark requires -Pdebugstall=true");
+        try (var sp = GT.newWorld(ctx)) {
+            setup(ctx, sp);
+            sp.getServer().runCommand("gamemode creative @a");
+            BlockPos min = new BlockPos(201, 64, 199), max = min.offset(2, 2, 2);
+            for (int round = 0; round < 3; ++round) {
+                boolean distant = round == 2;
+                BlockPos far = min.offset(15, 0, 0);
+                sp.getServer().runOnServer(s -> {
+                    for (var p : BlockPos.betweenClosed(min, max))
+                        s.overworld().setBlockAndUpdate(p, distant && p.getY() == 64 ? STONE : AIR);
+                });
+                GT.setSchematicStable(ctx, min, new BlockPos(216, 66, 201),
+                        p -> p.getX() <= 203 || distant && p.equals(far) ? STONE : AIR);
+                ctx.runOnClient(c -> {
+                    Configs.Print.PLACE_IN_AIR.setBooleanValue(true);
+                    samples = queued = 0;
+                    nanos = bytes = peak = 0;
+                    GT.enablePrint();
+                    active = true;
+                });
+                long wall = System.nanoTime();
+                ctx.waitTicks(120);
+                ctx.runOnClient(c -> {
+                    active = false;
+                    GT.disableAll();
+                });
+                double seconds = (System.nanoTime() - wall) / 1e9;
+                int missing = GT.mismatches(sp, distant ? min.above() : min, max, p -> STONE).size();
+                int total = distant ? 18 : 27;
+                if (samples == 0) throw new AssertionError("no printer ticks");
+                GT.log(String.format(Locale.ROOT,
+                        "[bench] round=%d samples=%d correct=%d/%d rate=%.2f/s scan_us=%s tick_us=%s cpu_ms=%.2f alloc_KiB_s=%.2f peak_heap_MiB=%.1f queued_max=%d",
+                        round, samples, total - missing, total, (total - missing) / seconds,
+                        percentiles(scan), percentiles(tick), nanos / 1e6, bytes / 1024.0 / seconds, peak / 1048576.0, queued));
+                if (missing != 0 && !GTFilter.enabled("baseline")) throw new AssertionError("missed " + missing);
+            }
+        } finally {
+            active = false;
+            ctx.runOnClient(c -> GT.disableAll());
+            TestSchematicRegion.clear();
+        }
+    }
+}

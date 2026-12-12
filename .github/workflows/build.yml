@@ -168,10 +168,16 @@ jobs:
           if-no-files-found: warn
 
   gametest-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [fix18, gravity, modes, layerstart, layerdone, layerrevisit, progress, big, printer, perf]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21 (toolchain)
         uses: actions/setup-java@v4
@@ -196,5 +202,25 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Fix18 regression
-        run: xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=fix18 -Pdebugstall=true --no-daemon --max-workers=2
+      - name: Run fix17 benchmark on this runner
+        if: matrix.suite == 'perf'
+        run: |
+          set -o pipefail
+          base="$RUNNER_TEMP/fix17"
+          git worktree add --detach "$base" 8ce075aa8a21c284d6040c94d6c5de44b9c3258d
+          cp -r src/gametest/. "$base/src/gametest/"
+          cd "$base"
+          xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=perf,baseline -Pdebugstall=true --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/fix17.log"
+          grep -F '[bench] round=2' "$RUNNER_TEMP/fix17.log"
+      - name: Run client GameTest
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt="$SUITE" -Pdebugstall=true --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/fix18.log"
+          if [ "$SUITE" = perf ]; then grep -F '[bench] round=2' "$RUNNER_TEMP/fix18.log"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/fix*.log

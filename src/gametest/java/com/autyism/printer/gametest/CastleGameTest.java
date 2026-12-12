@@ -33,7 +33,8 @@ public final class CastleGameTest implements FabricClientGameTest {
     static final int SX = 47, SY = 50, SZ = 34;
     static final BlockPos ORIGIN = new BlockPos(900, 64, 700);
     static final BlockPos MAX = ORIGIN.offset(SX - 1, SY - 1, SZ - 1);
-    private static final int TICKS = 6000;
+    // Allow time for aim delivery and rotation. Still require every state, including air.
+    private static final int TICKS = 5 * 6092;
     private static final int CHECK_EVERY = 20;
 
     static BlockState[] want;   // 体积索引 x + z*SX + y*SX*SZ -> 期望状态（空气也写明）
@@ -233,12 +234,26 @@ public final class CastleGameTest implements FabricClientGameTest {
         clearCastleArena(sp);
         fly(context, sp, ORIGIN.getX() + 23.5, MAX.getY() + 3.0, ORIGIN.getZ() + 17.5);
         context.runOnClient(c -> GT.enablePrint());
+        int lastLeft = Integer.MAX_VALUE, idleChecks = 0, view = 0;
         int left = -1;
         int tick;
         for (tick = 0; tick <= TICKS; tick++) {
             if (tick % CHECK_EVERY == 0) {
                 left = mismatchCount(sp, null, null);
                 if (left == 0) break;
+                if (left < lastLeft) idleChecks = 0;
+                else idleChecks++;
+                lastLeft = left;
+                // A fixed overhead view cannot face all four stair directions or see every side.
+                if (!placeInAir && idleChecks == 4) {
+                    idleChecks = 0;
+                    int step = view++ % 8;
+                    double angle = Math.PI * step / 4;
+                    Integer y = context.computeOnClient(c -> ModuleManager.PRINT.getCurrentLayer());
+                    fly(context, sp, ORIGIN.getX() + 23.5 + 28 * Math.cos(angle),
+                            Math.min(MAX.getY() + 2, (y == null ? ORIGIN.getY() : y) + 6),
+                            ORIGIN.getZ() + 17.5 + 24 * Math.sin(angle));
+                }
                 if (tick % 1000 == 0) GT.log(tag + " tick " + tick + ": " + left + " mismatches");
             }
             context.waitTick();

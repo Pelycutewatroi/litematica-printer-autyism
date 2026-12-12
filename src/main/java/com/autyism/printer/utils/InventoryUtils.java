@@ -80,6 +80,7 @@ public class InventoryUtils {
     private static long hotbarUseCounter;
     /** 最近一次从背包换进快捷栏的游戏 tick（-1 = 没有），见 inventorySwapSettling */
     private static int lastInventorySwapTick = -1;
+    private static java.lang.ref.WeakReference<Player> swapOwner = new java.lang.ref.WeakReference<>(null);
 
     /** 打印机刚用快捷栏第 slot 格放了东西，或者刚往这一格换进了物品 */
     public static void noteHotbarSlotUsed(int slot) {
@@ -288,6 +289,8 @@ public class InventoryUtils {
         if (connection == null) {
             return false;
         }
+        if (player.containerMenu != player.inventoryMenu || client.gameMode == null) return false;
+        if (swapOwner.get() != player) swapOwner = new java.lang.ref.WeakReference<>(player);
         lastInventorySwapTick = player.tickCount;
         if (Configs.Placement.PRINT_USE_PACKET.getBooleanValue()) {
             NonNullList<Slot> slots = player.inventoryMenu.slots;
@@ -353,7 +356,7 @@ public class InventoryUtils {
      * 等待的 tick 数 = 延迟折算的 tick + 1，限制在 2~4（Print 里 MAX_SWITCH_WAIT_TICKS = 5，超过就放弃该格）。
      */
     public static boolean inventorySwapSettling(Player player) {
-        if (lastInventorySwapTick < 0) return false;
+        if (lastInventorySwapTick < 0 || swapOwner.get() != player) return false;
         int now = player.tickCount;
         if (now < lastInventorySwapTick) {
             lastInventorySwapTick = -1;
@@ -558,6 +561,11 @@ public class InventoryUtils {
             com.autyism.printer.printer.TickTrace.detail("item-wait: shulker box open");
             return ItemSwitchResult.WAITING;
         }
+        // Prefetch can populate a non-selected slot. Check before every READY path.
+        if (inventorySwapSettling(player)) {
+            com.autyism.printer.printer.TickTrace.detail("item-wait: inventory swap settling");
+            return ItemSwitchResult.WAITING;
+        }
         ItemStack mainHand = player.getMainHandItem();
         Inventory inventory = player.getInventory();
         for (Item item : items) {
@@ -571,10 +579,6 @@ public class InventoryUtils {
                         return ItemSwitchResult.READY;
                     }
                     traceUsedUp(player, mainHand);
-                    return ItemSwitchResult.WAITING;
-                }
-                if (inventorySwapSettling(player)) {
-                    com.autyism.printer.printer.TickTrace.detail("item-wait: inventory swap not confirmed yet");
                     return ItemSwitchResult.WAITING;
                 }
                 return ItemSwitchResult.READY;

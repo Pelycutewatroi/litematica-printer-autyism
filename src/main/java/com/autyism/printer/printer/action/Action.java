@@ -103,8 +103,9 @@ public class Action {
             Vec3 point = Vec3.atCenterOf(clicked).add(faceN.scale(0.5)).add(e.getValue().scale(0.5));
             // PositionPlace: mắt phải nằm phía ngoài mặt được click
             if (eye.subtract(Vec3.atCenterOf(clicked)).dot(faceN) <= 0.5) continue;
-            // FarPlace / BLOCK_INTERACTION_RANGE (4.5 an toàn cho survival)
-            if (eye.distanceTo(point) > 4.5) continue;
+            double reach = com.autyism.printer.utils.PlayerUtils.interactionLimit(player);
+            if (!net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer()) reach = Math.min(reach, 4.5);
+            if (eye.distanceTo(point) > reach) continue;
             if (aimWindowYaw != null) {
                 double dx = point.x - eye.x, dz = point.z - eye.z;
                 float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));

@@ -5,10 +5,14 @@ import com.autyism.printer.Reference;
 import com.autyism.printer.config.Configs;
 import com.autyism.printer.mixin.extension.MultiPlayerGameModeExtension;
 import com.autyism.printer.utils.BlockUtils;
+import com.autyism.printer.utils.InventoryUtils;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import com.autyism.printer.utils.LitematicaUtils;
 import com.autyism.printer.utils.PacketUtils;
 import com.autyism.printer.utils.PlayerUtils;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -97,6 +101,33 @@ public class ActionManager {
     private ActionManager() {
     }
 
+    private LocalPlayer queuedPlayer;
+    private int queuedSlot, queuedTick;
+    private ItemStack queuedStack = ItemStack.EMPTY;
+    private BlockState wanted, before, clickedState;
+
+    public void expectPlacement(BlockState required, BlockState current) {
+        wanted = required;
+        before = current;
+        clickedState = queuedPlayer.level().getBlockState(target);
+    }
+
+    private boolean stillValid(LocalPlayer player) {
+        if (player != queuedPlayer || queuedSlot != InventoryUtils.getSelectedSlot(player.getInventory())
+                || !ItemStack.isSameItemSameComponents(queuedStack, player.getMainHandItem())
+                || player.tickCount - queuedTick > 20 || player.tickCount < queuedTick) return false;
+        if (wanted == null || workPos == null) return true;
+        ClientLevel level = Reference.MINECRAFT.level;
+        if (level == null || !level.hasChunkAt(target) || !level.hasChunkAt(workPos)
+                || level.getBlockState(workPos) != before || level.getBlockState(target) != clickedState
+                || fi.dy.masa.litematica.world.SchematicWorldHandler.getSchematicWorld() == null
+                || LitematicaUtils.getBlockState(workPos) != wanted
+                || InventoryUtils.inventorySwapSettling(player)) return false;
+        return !before.canBeReplaced() || !GravityPlacement.applies(wanted)
+                || GravityPlacement.valid(level, player, workPos, wanted, player.getMainHandItem(),
+                        new BlockHitResult(clickPoint(), side, target, false));
+    }
+
     public void queueClick(@NotNull BlockPos target, @NotNull Direction side, @NotNull Vec3 hitModifier, boolean useShift) {
         queueClick(target, side, hitModifier, useShift, null);
     }
@@ -107,7 +138,12 @@ public class ActionManager {
     public void queueClick(@NotNull BlockPos target, @NotNull Direction side, @NotNull Vec3 hitModifier, boolean useShift, @Nullable BlockPos workPos) {
         // 旧队列未发送就被新操作覆盖：直接替换。
         // 原实现在此丢弃新操作，但调用方随后仍会写入新的 look/hitModifier 并发送，导致旧坐标配上新朝向 → 放错方块/方向。
-        this.target = target;
+        queuedPlayer = Reference.MINECRAFT.player;
+        queuedSlot = InventoryUtils.getSelectedSlot(queuedPlayer.getInventory());
+        queuedStack = queuedPlayer.getMainHandItem().copy();
+        queuedTick = queuedPlayer.tickCount;
+        wanted = before = clickedState = null;
+        this.target = target.immutable();
         this.workPos = workPos == null ? null : workPos.immutable();
         this.side = side;
         this.hitModifier = hitModifier;
@@ -116,6 +152,10 @@ public class ActionManager {
     }
 
     public ActionManager sendQueue(LocalPlayer player) {
+        if (target != null && !stillValid(player)) {
+            clearQueue();
+            return this;
+        }
         if (aimHoldTick >= 0 && (isMovingHorizontally(player) || (target == null && tickNow() != aimHoldTick))) {
             aimHoldTick = -1;
             look = null;
@@ -233,6 +273,7 @@ public class ActionManager {
         } else if (!useShift && wasSneak) {
             setShift(player, false);
         }
+        try {
         MultiPlayerGameModeExtension gameModeExtension = (MultiPlayerGameModeExtension) Reference.MINECRAFT.gameMode;
         if (gameModeExtension != null) {
             boolean localPrediction = !Configs.Placement.PRINT_USE_PACKET.getBooleanValue() && !predictionIneffective(player);
@@ -297,10 +338,8 @@ public class ActionManager {
                 }
             }
         }
-        if (useShift && !wasSneak) {
-            setShift(player, false);
-        } else if (!useShift && wasSneak) {
-            setShift(player, true);
+        } finally {
+            if (useShift != wasSneak) setShift(player, wasSneak);
         }
         boolean holdAim = aimedThisUse;
         PlayerLook heldLook = look;
@@ -506,6 +545,11 @@ public class ActionManager {
     }
 
     private void resetQueue() {
+        queuedPlayer = null;
+        queuedStack = ItemStack.EMPTY;
+        wanted = before = clickedState = null;
+        aimedThisUse = false;
+        aimWindowYaw = null;
         this.target = null;
         this.workPos = null;
         this.side = null;

@@ -150,7 +150,7 @@ public final class ProgressIndex implements LoadedColumns.Listener {
             clear();
             this.level = level;
         }
-        Object sig = java.util.Arrays.asList(boxes, signature);
+        Object sig = java.util.Arrays.asList(schematic, boxes, signature);
         if (columns == null || !Objects.equals(sig, this.signature)) {
             reset();
             columns = new LoadedColumns(boxes);
@@ -165,13 +165,13 @@ public final class ProgressIndex implements LoadedColumns.Listener {
                 refresh.addAll(sections.keySet());
                 refreshIndex = 0;
             }
-            if (refreshIndex < refresh.size()) {
+            if (dirty.isEmpty() && refreshIndex < refresh.size()) {
                 long key = refresh.getLong(refreshIndex++);
                 if (sections.containsKey(key)) markDirty(key);
             }
         }
         long deadline = System.nanoTime() + budgetNanos;
-        while (!dirty.isEmpty() && System.nanoTime() < deadline) {
+        for (int n = 0; n < 16 && !dirty.isEmpty() && (n == 0 || System.nanoTime() < deadline); n++) {
             long key = dirty.firstLong();
             unmarkDirty(key);
             compute(key);
@@ -186,17 +186,15 @@ public final class ProgressIndex implements LoadedColumns.Listener {
     public void processRow(int sectionY, long budgetNanos) {
         LongOpenHashSet row = rows.get(sectionY);
         if (row == null || rowDirty.get(sectionY) == 0) return;
-        LongArrayList todo = new LongArrayList();
-        for (LongIterator it = row.iterator(); it.hasNext(); ) {
-            long key = it.nextLong();
-            if (dirty.contains(key)) todo.add(key);
-        }
+        // Snapshot at most one slice. Removing from dirty does not mutate rows.
         long deadline = System.nanoTime() + budgetNanos;
-        for (int i = 0; i < todo.size() && System.nanoTime() < deadline; i++) {
-            long key = todo.getLong(i);
+        int processed = 0;
+        for (LongIterator it = row.iterator(); it.hasNext() && processed < 16; ) {
+            long key = it.nextLong();
             if (!dirty.contains(key)) continue;
             unmarkDirty(key);
             compute(key);
+            if (++processed > 0 && System.nanoTime() >= deadline) break;
         }
     }
 
