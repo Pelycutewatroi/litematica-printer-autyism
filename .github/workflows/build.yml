@@ -202,6 +202,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Pin both benchmark clients to the same two CPUs
+        if: matrix.suite == 'perf'
+        run: |
+          cpus=$(python3 -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[:2])))')
+          echo "BENCH_CPUS=$cpus" >> "$GITHUB_ENV"
+          echo "Benchmark CPUs $cpus"
+
       - name: Run fix17 benchmark on this runner
         if: matrix.suite == 'perf'
         run: |
@@ -210,6 +217,7 @@ jobs:
           git worktree add --detach "$base" 8ce075aa8a21c284d6040c94d6c5de44b9c3258d
           cp -r src/gametest/. "$base/src/gametest/"
           cd "$base"
+          taskset -pc "$BENCH_CPUS" $$
           xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=perf,baseline -Pdebugstall=true --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/fix17.log"
           grep -F '[bench] round=2' "$RUNNER_TEMP/fix17.log"
       - name: Run client GameTest
@@ -217,6 +225,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: |
           set -o pipefail
+          if [ "$SUITE" = perf ]; then taskset -pc "$BENCH_CPUS" $$; fi
           extra=()
           if [ "$SUITE" = sneak ]; then extra=(-Plag=75,40 -Plagburst=true); fi
           xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest "${extra[@]}" -Pgt="$SUITE" -Pdebugstall=true --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/fix18.log"

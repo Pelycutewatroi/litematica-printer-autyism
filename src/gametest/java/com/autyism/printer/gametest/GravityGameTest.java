@@ -83,14 +83,21 @@ public final class GravityGameTest implements FabricClientGameTest {
             ctx.waitTicks(45);
             if (!get(sp, TARGET).isAir() || !get(sp, TARGET.below()).isAir())
                 throw new AssertionError("placed without support");
-            for (var unsafe : List.of(Blocks.WATER, Blocks.SHORT_GRASS)) {
-                if (unsafe == Blocks.SHORT_GRASS) put(sp, TARGET.below(2), Blocks.DIRT.defaultBlockState());
+            // Isolate the water source. Flowing water can break grass in the same arena.
+            put(sp, TARGET.below(2), Blocks.DIRT.defaultBlockState());
+            for (var side : Direction.Plane.HORIZONTAL) put(sp, TARGET.below().relative(side), STONE);
+            for (var unsafe : List.of(Blocks.SHORT_GRASS, Blocks.WATER)) {
                 put(sp, TARGET.below(), unsafe.defaultBlockState());
+                ctx.waitFor(c -> c.level.getBlockState(TARGET.below()).is(unsafe), 60);
                 ctx.waitTicks(15);
-                if (!get(sp, TARGET).isAir() || !get(sp, TARGET.below()).is(unsafe))
-                    throw new AssertionError("unsupported on " + unsafe);
+                var target = get(sp, TARGET);
+                var below = get(sp, TARGET.below());
+                GT.log("[gravity] unsafe=" + unsafe + " target=" + target + " below=" + below);
+                if (!target.isAir() || !below.is(unsafe))
+                    throw new AssertionError("unsupported on " + unsafe + " target=" + target + " below=" + below);
             }
             put(sp, TARGET.below(), STONE);
+            for (var side : Direction.Plane.HORIZONTAL) put(sp, TARGET.below().relative(side), AIR);
             GT.waitServer(ctx, () -> get(sp, TARGET).is(Blocks.GRAVEL), 100, "support added");
             ctx.runOnClient(c -> GT.disableAll());
             put(sp, TARGET.east(), AIR);
