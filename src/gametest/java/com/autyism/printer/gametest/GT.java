@@ -225,7 +225,8 @@ public final class GT {
      * （与 Litematica 单人模式保存一致，客户端世界里没有容器内容物），再在客户端从文件读回并创建投影放置。
      */
     public static fi.dy.masa.litematica.schematic.placement.SchematicPlacement captureAndPlace(
-            ClientGameTestContext context, TestSingleplayerContext sp, BlockPos min, BlockPos max, BlockPos origin, String name) {
+            ClientGameTestContext context, TestSingleplayerContext sp, BlockPos min, BlockPos max, BlockPos origin, String name,
+            fi.dy.masa.litematica.selection.Box... otherRegions) {
         //? if <1.21 {
         /*java.io.File dir = context.computeOnClient(client -> DataManager.getSchematicsBaseDirectory());
         *///?} else
@@ -234,6 +235,7 @@ public final class GT {
             fi.dy.masa.litematica.selection.AreaSelection area = new fi.dy.masa.litematica.selection.AreaSelection();
             area.setName(name);
             area.addSubRegionBox(new fi.dy.masa.litematica.selection.Box(min, max, name), false);
+            for (var region : otherRegions) area.addSubRegionBox(region, false);
             area.setExplicitOrigin(min);
             var schematic = fi.dy.masa.litematica.schematic.LitematicaSchematic.createFromWorld(server.overworld(), area,
                     new fi.dy.masa.litematica.schematic.LitematicaSchematic.SchematicSaveInfo(false, false), "ALE", s -> log("capture: " + s));

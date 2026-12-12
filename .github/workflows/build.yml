@@ -219,7 +219,7 @@ jobs:
           cd "$base"
           taskset -pc "$BENCH_CPUS" $$
           xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest -Pgt=perf,baseline -Pdebugstall=true --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/fix17.log"
-          grep -F '[bench] round=2' "$RUNNER_TEMP/fix17.log"
+          grep -F '[bench] round=4' "$RUNNER_TEMP/fix17.log"
       - name: Run client GameTest
         env:
           SUITE: ${{ matrix.suite }}
@@ -229,7 +229,7 @@ jobs:
           extra=()
           if [ "$SUITE" = sneak ]; then extra=(-Plag=75,40 -Plagburst=true); fi
           xvfb-run -a bash gradlew :1.21.11:runClientGameTest -PaleGameTest "${extra[@]}" -Pgt="$SUITE" -Pdebugstall=true --no-daemon --max-workers=2 | tee "$RUNNER_TEMP/fix18.log"
-          if [ "$SUITE" = perf ]; then grep -F '[bench] round=2' "$RUNNER_TEMP/fix18.log"; fi
+          if [ "$SUITE" = perf ]; then grep -F '[bench] round=4' "$RUNNER_TEMP/fix18.log"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

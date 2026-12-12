@@ -6,6 +6,8 @@ import com.autyism.printer.printer.ActionManager;
 import com.autyism.printer.printer.TickTrace;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.core.BlockPos;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import com.autyism.printer.utils.LitematicaUtils;
 
 import java.lang.management.ManagementFactory;
 import java.util.Arrays;
@@ -61,22 +63,52 @@ public final class PrinterBenchmark {
                 + "/" + data[(samples * 99 - 1) / 100] / 1000;
     }
 
-    // Một lượt làm nóng và hai lượt đo khối 3x3x3 trong cùng số tick.
+    private static void multiRegion(ClientGameTestContext ctx, TestSingleplayerContext sp, BlockPos origin) {
+        // Capture above the arena. The new placement has a local cube and 32,768 distant blocks.
+        TestSchematicRegion.clear();
+        var source = origin.above(16);
+        var far = source.offset(15, 0, 0);
+        var end = far.offset(63, 7, 63);
+        sp.getServer().runOnServer(s -> {
+            for (var p : BlockPos.betweenClosed(source, source.offset(2, 2, 2)))
+                s.overworld().setBlock(p, STONE, 2 | 16);
+            for (var p : BlockPos.betweenClosed(far, end)) s.overworld().setBlock(p, STONE, 2 | 16);
+        });
+        GT.captureAndPlace(ctx, sp, source, source.offset(2, 2, 2), origin, "bench_near",
+                new fi.dy.masa.litematica.selection.Box(far, end, "bench_far"));
+        GT.waitSchematicBlock(ctx, origin.above(2), STONE.getBlock());
+        GT.waitSchematicBlock(ctx, far.below(16).east(), STONE.getBlock());
+        int regions = ctx.computeOnClient(c -> LitematicaUtils.getSchematicWorkBoxes().size());
+        if (regions != 2) throw new AssertionError("regions=" + regions);
+        GT.log("[memory] real schematic regions=" + regions + " distant=32768");
+        ctx.waitTicks(20);
+    }
+
+    // Làm nóng, đo đối chứng, khoảng trống ở xa, hai vùng và thay bản chiếu.
+
     static void run(ClientGameTestContext ctx) {
         if (!TickTrace.ENABLED) throw new AssertionError("benchmark requires -Pdebugstall=true");
         try (var sp = GT.newWorld(ctx)) {
             setup(ctx, sp);
             sp.getServer().runCommand("gamemode creative @a");
             BlockPos min = new BlockPos(201, 64, 199), max = min.offset(2, 2, 2);
-            for (int round = 0; round < 3; ++round) {
-                boolean distant = round == 2;
+            for (int round = 0; round < 5; ++round) {
+                boolean distant = round == 2 || round == 3;
                 BlockPos far = min.offset(15, 0, 0);
                 sp.getServer().runOnServer(s -> {
                     for (var p : BlockPos.betweenClosed(min, max))
                         s.overworld().setBlockAndUpdate(p, distant && p.getY() == 64 ? STONE : AIR);
                 });
-                GT.setSchematicStable(ctx, min, new BlockPos(216, 66, 201),
-                        p -> p.getX() <= 203 || distant && p.equals(far) ? STONE : AIR);
+                if (round == 3) {
+                    multiRegion(ctx, sp, min);
+                } else {
+                    if (round == 4) {
+                        GT.removeAllPlacements(ctx);
+                        ctx.waitTicks(30);
+                    }
+                    GT.setSchematicStable(ctx, min, new BlockPos(216, 66, 201),
+                            p -> p.getX() <= 203 || distant && p.equals(far) ? STONE : AIR);
+                }
                 long heapBefore = retained();
                 ctx.runOnClient(c -> {
                     Configs.Print.PLACE_IN_AIR.setBooleanValue(true);
@@ -95,6 +127,9 @@ public final class PrinterBenchmark {
                 long heapAfter = retained();
                 int cached = ctx.computeOnClient(c -> sections());
                 GT.log("[memory] round=" + round + " heap_mib=" + heapBefore + "->" + heapAfter + " sections=" + cached);
+                if (round == 4 && cached > 2 && !GTFilter.enabled("baseline"))
+                    throw new AssertionError("stale sections=" + cached);
+                if (distant && !get(sp, far).isAir()) throw new AssertionError("out of range placement");
                 int missing = GT.mismatches(sp, distant ? min.above() : min, max, p -> STONE).size();
                 int total = distant ? 18 : 27;
                 if (samples == 0) throw new AssertionError("no printer ticks");
