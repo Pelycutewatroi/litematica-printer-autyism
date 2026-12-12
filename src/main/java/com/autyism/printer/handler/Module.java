@@ -408,6 +408,9 @@ public abstract class Module extends ConfigUtils {
 
     protected boolean allowLocalPass() { return false; }
 
+    /** True only when an independent local region can advance past a far-only remainder. */
+    protected boolean canAdvancePastFarLayer() { return false; }
+
     private boolean layerPending;
     /** 分层模式下每个格子的放置尝试次数（换层时清空） */
     private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap layerAttempts = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
@@ -867,7 +870,8 @@ public abstract class Module extends ConfigUtils {
         // In ALL, keep cycling local layers when this layer's only remainder is beyond reach.
         // layerPending still blocks this path whenever an actionable local position remains.
         boolean bypassFar = !layerDone && !layerPending && !layerVerdictPending()
-                && layerWaitingFar() && allowLocalPass() && !ActionConfirm.anyPending(level, nowTick());
+                && layerWaitingFar() && allowLocalPass() && (!startedLayer || canAdvancePastFarLayer())
+                && !ActionConfirm.anyPending(level, nowTick());
         boolean nothingPending = !layerPending && !bypassFar;
         if (!layerDone && nothingPending && !didWork && throttleWhenIdle()) {
             // 整层判定：范围内的都做完了，在等范围外的部分（玩家走过去）。

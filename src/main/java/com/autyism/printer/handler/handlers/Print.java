@@ -241,6 +241,51 @@ public class Print extends Module {
     }
 
     @Override
+    protected boolean canAdvancePastFarLayer() {
+        BlockPos far = getWaitingFarPos();
+        WorldSchematic schematic = SchematicWorldHandler.getSchematicWorld();
+        if (far == null || schematic == null || player == null || level == null || layerIndex.layer() != far.getY()) return false;
+
+        List<PrinterBox> areas = getWorkAreaBoxes();
+        if (areas == null || areas.size() < 2) return false;
+        double range = ConfigUtils.getEffectiveRange();
+        int y = far.getY();
+        PrinterBox reach = new PrinterBox((int) Math.floor(player.getX() - range), y, (int) Math.floor(player.getZ() - range),
+                (int) Math.ceil(player.getX() + range), y, (int) Math.ceil(player.getZ() + range));
+
+        boolean farHasSeparateOwner = false;
+        boolean localHasNextLayer = false;
+        for (PrinterBox area : areas) {
+            if (!area.contains(far)) continue;
+            if (area.intersects(reach)) return false;
+            farHasSeparateOwner = true;
+        }
+        if (!farHasSeparateOwner || player.getEyeY() + range < y + 1) return false;
+
+        for (PrinterBox area : areas) {
+            if (area.minY > y || area.maxY < y || !area.intersects(reach)) continue;
+            // The local region must be clear for the entire current layer. LayerIndex.done() reports
+            // only its first blocker, so query every locally reachable box before advancing.
+            if (layerIndex.hasBlockingIn(schematic, level, y, area)) return false;
+            if (area.maxY > y && hasReachableWorkAbove(area, reach, y + 1)) localHasNextLayer = true;
+        }
+        return localHasNextLayer;
+    }
+
+    private boolean hasReachableWorkAbove(PrinterBox area, PrinterBox reach, int y) {
+        int minX = Math.max(area.minX, reach.minX), maxX = Math.min(area.maxX, reach.maxX);
+        int minZ = Math.max(area.minZ, reach.minZ), maxZ = Math.min(area.maxZ, reach.maxZ);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                pos.set(x, y, z);
+                if (LitematicaUtils.isSchematicBlock(pos) && !isCorrectBlock(pos)) return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     protected boolean isLayeredMode() {
         return Configs.Print.LAYERED_MODE.getBooleanValue();
     }

@@ -185,6 +185,20 @@ public final class LayerIndex implements LoadedColumns.Listener {
         return true;
     }
 
+    /** Whether a still-blocking cell remains in the given part of the current layer. */
+    public boolean hasBlockingIn(WorldSchematic schematic, ClientLevel level, int y, PrinterBox area) {
+        if (columns == null || !ready()) return true;
+        for (Long2ObjectMap.Entry<Column> e : data.long2ObjectEntrySet()) {
+            LongArrayList open = e.getValue().open;
+            for (int i = 0; i < open.size(); i++) {
+                long packed = open.getLong(i);
+                BlockPos pos = cursor.set(packed);
+                if (pos.getY() == y && area.contains(pos) && stillBlocking(schematic, level, packed)) return true;
+            }
+        }
+        return false;
+    }
+
     private boolean stillBlocking(WorldSchematic schematic, ClientLevel level, long packed) {
         BlockPos pos = cursor.set(packed);
         BlockState required = schematic.getBlockState(pos);
