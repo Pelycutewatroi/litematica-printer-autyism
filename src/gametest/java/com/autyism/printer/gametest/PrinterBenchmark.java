@@ -18,7 +18,7 @@ import static com.autyism.printer.gametest.Fix18GameTest.*;
 public final class PrinterBenchmark {
     private static final com.sun.management.ThreadMXBean CPU =
             (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-    private static final long[] scan = new long[512], tick = new long[512];
+    private static final long[] scan = new long[1024], tick = new long[1024];
     private static long start, allocated, cpu, bytes, nanos, peak;
     private static int samples, queued;
     private static boolean active;
@@ -118,7 +118,7 @@ public final class PrinterBenchmark {
                     active = true;
                 });
                 long wall = System.nanoTime();
-                ctx.waitTicks(120);
+                ctx.waitTicks(round == 3 ? 800 : 120);
                 ctx.runOnClient(c -> {
                     active = false;
                     GT.disableAll();
