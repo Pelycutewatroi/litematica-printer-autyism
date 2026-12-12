@@ -81,7 +81,7 @@ public final class PrinterBenchmark {
         int regions = ctx.computeOnClient(c -> {
             int found = LitematicaUtils.getSchematicWorkBoxes().size();
             for (var pos : BlockPos.betweenClosed(origin, origin.offset(2, 2, 2))) {
-                if (!LitematicaUtils.getBlockState(pos).is(Blocks.STONE))
+                if (!LitematicaUtils.getBlockState(pos).equals(STONE))
                     throw new AssertionError("near projection missing at " + pos + " state=" + LitematicaUtils.getBlockState(pos));
             }
             return found;
