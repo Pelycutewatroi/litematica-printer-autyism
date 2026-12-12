@@ -78,7 +78,14 @@ public final class PrinterBenchmark {
                 new fi.dy.masa.litematica.selection.Box(far, end, "bench_far"));
         GT.waitSchematicBlock(ctx, origin.above(2), STONE.getBlock());
         GT.waitSchematicBlock(ctx, far.below(16).east(), STONE.getBlock());
-        int regions = ctx.computeOnClient(c -> LitematicaUtils.getSchematicWorkBoxes().size());
+        int regions = ctx.computeOnClient(c -> {
+            int found = LitematicaUtils.getSchematicWorkBoxes().size();
+            for (var pos : BlockPos.betweenClosed(origin, origin.offset(2, 2, 2))) {
+                if (!LitematicaUtils.getBlockState(pos).is(Blocks.STONE))
+                    throw new AssertionError("near projection missing at " + pos + " state=" + LitematicaUtils.getBlockState(pos));
+            }
+            return found;
+        });
         if (regions != 2) throw new AssertionError("regions=" + regions);
         GT.log("[memory] real schematic regions=" + regions + " distant=32768");
         ctx.waitTicks(20);
@@ -137,7 +144,10 @@ public final class PrinterBenchmark {
                         "[bench] round=%d samples=%d correct=%d/%d rate=%.2f/s scan_us=%s tick_us=%s cpu_ms=%.2f alloc_KiB_s=%.2f peak_heap_MiB=%.1f queued_max=%d",
                         round, samples, total - missing, total, (total - missing) / seconds,
                         percentiles(scan), percentiles(tick), nanos / 1e6, bytes / 1024.0 / seconds, peak / 1048576.0, queued));
-                if (missing != 0 && !GTFilter.enabled("baseline")) throw new AssertionError("missed " + missing);
+                if (missing != 0 && !GTFilter.enabled("baseline")) {
+                    if (round == 3) GT.log("[memory] multi-region remaining=" + GT.mismatches(sp, min.above(), max, p -> STONE));
+                    throw new AssertionError("missed " + missing);
+                }
             }
         } finally {
             active = false;
